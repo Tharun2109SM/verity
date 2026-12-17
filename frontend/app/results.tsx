@@ -55,7 +55,7 @@ function RevisionPanel({
             <span>Fresh retest correct</span>
           </div>
         </div>
-        <div className="wrap" tabIndex={0} aria-label="Comparison by mode">
+        <div data-lenis-prevent="" className="wrap" tabIndex={0} aria-label="Comparison by mode">
           <table>
             <thead>
               <tr>
@@ -428,7 +428,7 @@ export function Results({ data, open }: { data?: Evaluation; open: Open }) {
                     </button>
                   );
                 })}
-                <div className="wrap">
+                <div data-lenis-prevent="" className="wrap">
                   <table>
                     <thead>
                       <tr>
@@ -548,7 +548,7 @@ export function Results({ data, open }: { data?: Evaluation; open: Open }) {
                 </p>
                 <details>
                   <summary>Outcome counts by group</summary>
-                  <div className="wrap">
+                  <div data-lenis-prevent="" className="wrap">
                     <table>
                       <thead>
                         <tr>
@@ -604,7 +604,7 @@ export function Results({ data, open }: { data?: Evaluation; open: Open }) {
                     candidates on reference pages. A page match alone does not
                     establish relevance.
                   </p>
-                  <div className="wrap">
+                  <div data-lenis-prevent="" className="wrap">
                     <table>
                       <thead>
                         <tr>

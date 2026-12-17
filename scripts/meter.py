@@ -9,41 +9,10 @@ from pathlib import Path
 from uuid import uuid4
 
 from backend import model, storage
-from backend.common import HOSTED, ROOT, enc, now, read, save, sha
+from backend.common import HOSTED, ROOT, now, read, save, sha
+from backend.v3.billing import CAP, MODEL, RATES, REQUEST_LIMIT, Halt, amount, bound
 
-# Nanodollars. Reserve at uncached standard rates, using byte length plus a
-# generous allowance for schema and service framing. Output includes reasoning.
-CAP = 2_000_000_000
-REQUEST_LIMIT = 1000
-MODEL = "gpt-5.4-2026-03-05"
 BOOK = ROOT / ".local-store/activation-v2"
-RATES = dict(input=2500, cached=250, output=15000)
-
-
-class Halt(BaseException):
-    """Propagate a stop without turning it into a scored model refusal."""
-
-
-def amount(usage):
-    i, o = usage["input_tokens"], usage["output_tokens"]
-    c = (usage.get("input_tokens_details") or {}).get("cached_tokens", 0)
-    if not (0 <= c <= i and 0 <= o and i + o == usage["total_tokens"]):
-        raise ValueError("Inconsistent token receipt")
-    return (i - c) * RATES["input"] + c * RATES["cached"] + o * RATES["output"]
-
-
-def bound(req):
-    if (
-        req["model"] != MODEL
-        or req.get("tools")
-        or req.get("store") is not False
-        or not 1 <= req["max_output_tokens"] <= 2400
-        or len(enc(req)) > 24000
-    ):
-        raise Halt("Outside authorized request envelope")
-    return (len(enc(req)) + 2048) * RATES["input"] + req["max_output_tokens"] * RATES[
-        "output"
-    ]
 
 
 @contextmanager
@@ -67,15 +36,85 @@ def charged(book):
     return sum(x.get("cost", x["reserved"]) for x in book["entries"])
 
 
-def reserve(folder, req, tag, rpm, margin=0):
-    estimate = bound(req)
+BENCHMARK_CAP = 3_000_000_000
+
+
+def benchmark_bound(req):
+    import tiktoken
+
+    from backend.common import enc
+    from backend.v3.engine import OPTIONS
+
+    bound(req)
+    if not isinstance(req["input"], str) or req != {**OPTIONS, "input": req["input"]}:
+        raise Halt("Only frozen V3 text requests")
+    os.environ["TIKTOKEN_CACHE_DIR"] = str(ROOT / ".local-store/v3-tokenizer")
+    if tiktoken.__version__ != "0.14.0":
+        raise Halt("Tokenizer changed")
+    codec = tiktoken.encoding_for_model(MODEL)
+    if codec.name != "o200k_base":
+        raise Halt("Unexpected tokenizer")
+    count = len(codec.encode_ordinary(enc(req).decode()))
+    return count, (count + 720) * RATES["input"] + req["max_output_tokens"] * RATES[
+        "output"
+    ]
+
+
+def reserve(folder, req, tag, rpm, margin=0, *, plan=None):
+    ceiling = CAP
+    comparison = (
+        os.getenv("VERITY_COMPARISON") if tag == "v3-answer" and not plan else None
+    )
+    if plan:
+        if (
+            tag != "v3-benchmark"
+            or os.getenv("VERITY_V3_RUN") != plan
+            or os.getenv("VERITY_V3_TOTAL") != "3"
+            or len(plan) != 64
+        ):
+            raise Halt("No benchmark authorization")
+        estimate = benchmark_bound(req)[1]
+        ceiling = BENCHMARK_CAP
+    else:
+        estimate = bound(req)
     while True:
         with locked(folder) as book:
             if book.get("stop"):
                 raise Halt(book["stop"])
             if len(book["entries"]) >= REQUEST_LIMIT:
                 raise Halt("Task request ceiling reached")
-            if charged(book) + estimate + margin > CAP:
+            if plan:
+                authorization = book.get("cricket_authorization", {})
+                if (
+                    authorization.get("plan") != plan
+                    or authorization.get("total") != ceiling
+                    or sha(req) not in authorization.get("requests", [])
+                ):
+                    raise Halt("Unapproved benchmark request")
+                if (
+                    sum(x.get("plan") == plan for x in book["entries"])
+                    >= authorization["max_calls"]
+                ):
+                    raise Halt("Frozen calls exhausted")
+            if comparison:
+                # Local operator pre-authorization for one ordered, bounded comparison.
+                permit = book.get("comparison_authorization", {})
+                hashes = permit.get("requests", [])
+                used = [r for r in book["entries"] if r.get("comparison") == comparison]
+                if (
+                    HOSTED
+                    or permit.get("id") != comparison
+                    or permit.get("expires", 0) <= time.time()
+                    or not 1 <= len(hashes) <= 3
+                    or len(used) >= len(hashes)
+                    or hashes[len(used)] != sha(req)
+                    or any(r.get("status") != "completed" for r in used)
+                    or sum(r["reserved"] for r in used) + estimate
+                    > min(60_000_000, permit.get("maximum", 0))
+                ):
+                    raise Halt("Comparison authorization unavailable or used")
+                ceiling = BENCHMARK_CAP
+            if charged(book) + estimate + margin > ceiling:
                 raise Halt("Budget boundary reached")
             t = time.time()
             recent = sorted(x["start"] for x in book["entries"] if x["start"] > t - 61)
@@ -88,6 +127,8 @@ def reserve(folder, req, tag, rpm, margin=0):
                         start=t,
                         at=now(),
                         label=tag,
+                        **({"plan": plan} if plan else {}),
+                        **({"comparison": comparison} if comparison else {}),
                         request_sha=sha(req),
                         reserved=estimate,
                     )
@@ -233,4 +274,9 @@ if __name__ == "__main__":
     import uvicorn
 
     configure(lambda: "interactive", interactive=True)
-    uvicorn.run("backend.api:app", host="127.0.0.1", port=8022, access_log=False)
+    uvicorn.run(
+        "backend.api:app",
+        host="127.0.0.1",
+        port=int(os.environ.get("VERITY_PORT", "8022")),
+        access_log=False,
+    )

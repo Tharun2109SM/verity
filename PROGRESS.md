@@ -1,3 +1,44 @@
+# Approved document security lab redesign
+
+- [x] Inspect the locked reference and existing routes. Capture the previous screens.
+- [x] Implement the shared Geist layout, Compare and evidence strip using real retrieval.
+- [x] Connect Ask, Inspector, evaluation, custom uploads and research views.
+- [x] Verify scrolling, keyboard support, reduced motion, responsive layouts and stale-request handling.
+- [x] Preserve private access and historical evaluations. Record local evidence in the [verification report](docs/ui-verification.md).
+
+# VERITY workspace · 18 December 2026 IST
+
+- [x] Preserve the existing labs, credentials, signed source collections and historical experiments.
+- [x] Implement Ask, Compare, Evidence Inspector and Evaluation with real retrieval, citations, omission and saved reports.
+- [x] Add the interactive scanner, responsive reference fallback, motion controls and accessible navigation.
+- [x] Verify the production build, 244 Python tests, role boundaries, browser workflows, exports and responsive screens.
+- [x] Record unmeasured metrics, source limitations and variable cold-start performance in the [verification report](docs/studio.md).
+
+# PS 2.2 jury handoff · 18 December 2026 IST
+
+- [x] Preserve the baseline and verify 165 unchanged source, evaluator, prediction and report files.
+- [x] Check 175 reference pages, 20 altered bodies, 30 source rules, FAISS retrieval and the two independent defenses.
+- [x] Reconcile 150 saved outcomes with 140 model calls and ten local decisions. Keep the study historical.
+- [x] Complete one separately approved manual comparison. Verify three citations and the final build’s request digests.
+- [x] Pass 233 Python tests, build checks and Chrome rehearsal. Leave the free local lab running.
+- [ ] Optional NASA case remains unverified because the requested PDF pair was unavailable.
+
+[Evidence checklist](docs/ps22-handoff.md) · [Two-minute walkthrough](docs/v3-demo.md)
+
+# VERITY V3 · 17 December 2026 UTC
+
+- [x] Establish baseline a082ecd and recheck the historical archive and 192 original tests.
+- [x] Replace active OCR with native extraction and optional consent-based image transcription. Verify scan handling with controlled responses.
+- [x] Import and verify the four private cricket PDFs, approve the reference bundle, confirm the 20-body delta and cross-check 50 passages with a second reader.
+- [x] Isolate custom uploads, provide two independent drop zones, comparison, both policies, manual review, page evidence and expiry.
+- [x] Freeze the 30-question development experiment. Run all 150 local retrieval checks and the single and grouped omission controls.
+- [x] Test malformed files, session isolation, provenance, policy scope, unsupported answers, cost controls, interrupted checkpoints and exports.
+- [x] Pass 219 Python tests, TypeScript, local and Linux builds, isolated cold launches and Chrome regression tests.
+- [x] Reconcile all live receipts, review and grade the frozen predictions, verify dashboard and role-specific exports.
+- [ ] Separately authorized work remains for live image OCR, model replay and Vercel verification.
+
+See the [V3 engineering report](docs/v3-verification.md) and [demo](docs/v3-demo.md). The entries below are historical.
+
 # VERITY V2 · 17 December 2026
 
 ## V2.2 engineering and verification

@@ -44,3 +44,8 @@ data/fixtures/
 release/
 !backend/pin.json
 frontend/app/.well-known/
+
+data/v3/
+
+release-v3/
+.vercel

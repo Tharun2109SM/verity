@@ -1,0 +1,390 @@
+/* Retain the private workspaces' signed-in controls and dense table layouts. */
+:is(.home, .lab, body > header:has(.top), .shell, .drawer) {
+  color: var(--ink);
+  background: var(--paper);
+  font: 400 16px/1.46 var(--sans);
+  letter-spacing: -0.02em;
+}
+:is(.home, .lab, .shell, .drawer)
+  :is(button, select, input, textarea, summary, a) {
+  min-height: 44px;
+  font-family: var(--sans);
+  border-radius: 0;
+}
+:is(.home, .lab, .shell, .drawer) :is(h1, h2, h3, em) {
+  font-family: var(--sans);
+  font-weight: 500;
+  letter-spacing: -0.042em;
+  font-style: normal;
+}
+:is(.home, .lab, .shell, .drawer) h1 {
+  font-size: clamp(36px, 3.96vw, 76px);
+  line-height: 1.04;
+}
+:is(.home, .lab, .shell, .drawer)
+  :is(
+    p,
+    small,
+    h1,
+    h2,
+    h3,
+    button,
+    span,
+    a,
+    b,
+    label,
+    th,
+    td,
+    strong,
+    svg,
+    summary,
+    select,
+    textarea,
+    input
+  ) {
+  color: inherit;
+}
+:is(.home, .lab, .shell, .drawer)
+  :is(
+    .querybar,
+    .box,
+    .source,
+    .prompt,
+    .clarification,
+    .modeicon,
+    .action,
+    .quiet,
+    .notice,
+    .scopeBody,
+    .outline,
+    .record,
+    .tile,
+    .modeSelect,
+    .panel,
+    .feature,
+    .how button,
+    .toolnav,
+    .online,
+    .kicker,
+    .reading,
+    button,
+    input,
+    textarea,
+    select,
+    details,
+    .micro,
+    .drawerhead,
+    .card,
+    .statusDot,
+    .evidenceTitle,
+    .empty,
+    .result,
+    .scopebar
+  ) {
+  border-radius: 0;
+  box-shadow: none;
+  background-image: none;
+  border-color: var(--rule);
+}
+:is(.home, .lab, .shell, .drawer)
+  :is(
+    .querybar,
+    .box,
+    .prompt,
+    .clarification,
+    .scopeBody,
+    .record,
+    .tile,
+    .modeSelect,
+    .feature,
+    .how button,
+    .toolnav,
+    .online,
+    .kicker,
+    .reading,
+    input,
+    textarea,
+    select,
+    details,
+    .drawerhead,
+    .card,
+    .statusDot,
+    .evidenceTitle,
+    .empty,
+    .result,
+    .scopebar,
+    thead th,
+    tbody td,
+    tbody th,
+    .stats,
+    .statline,
+    .source
+  ) {
+  background: white;
+  color: var(--ink);
+}
+:is(.home, .lab, .shell, .drawer) :is(.notice, .warn) {
+  background: var(--passage);
+  color: var(--ink);
+}
+:is(.home, .lab, .shell, .drawer)
+  :is(.action, .primary, .quiet, .outline, .action:hover, .primary:hover) {
+  background: var(--ink);
+  color: white;
+  padding-inline: 18px;
+  font-weight: 500;
+  outline-color: var(--ink);
+}
+:is(.home, .lab, .shell, .drawer)
+  :is(.toolnav, .modeSelect, nav)
+  :is([aria-pressed="true"], .active) {
+  color: var(--ink);
+  background: var(--nav-active);
+  border: none;
+  padding-inline: 14px;
+}
+:is(.home, .lab) header,
+body > header:has(.top),
+.shell.top {
+  background: white;
+  backdrop-filter: none;
+}
+:is(.home, .lab, .shell) .wordmark {
+  font-family: var(--sans);
+  color: var(--ink);
+  letter-spacing: normal;
+}
+:is(.home, .lab, .shell) .wordmark strong {
+  font-size: clamp(27px, 2.9vw, 43px);
+}
+:is(.shell, .lab) article.panel,
+:is(.shell, .lab) .panel.clean {
+  background: var(--clean);
+  border: 0;
+  color: var(--ink);
+}
+:is(.shell, .lab) .panel.poisoned {
+  background: var(--poisoned);
+  color: var(--ink);
+}
+:is(.shell, .lab) .panel.protected {
+  background: var(--protected);
+  color: white;
+}
+.panel :is(.panelhead, .panelbottom, .citations, .answer) {
+  border-color: currentColor;
+}
+:is(.shell, .lab)
+  .panel
+  :is(
+    .modeicon,
+    .micro,
+    .sourceMode,
+    .time,
+    .empty,
+    .textlink,
+    .panelbottom span
+  ) {
+  background: transparent;
+  color: inherit;
+}
+:is(.shell, .lab) .panel .source {
+  color: var(--ink);
+  text-align: left;
+}
+:is(.shell, .lab) .panel .answer p {
+  font-weight: 500;
+}
+:is(.shell, .lab) .examples button,
+.lab .presets button,
+.shell .sources,
+.shell .select,
+.shell .modeSelect button {
+  background: transparent;
+  color: var(--ink);
+}
+.home .hero {
+  padding-block: 48px;
+  min-height: unset;
+}
+.home .heroDiagram {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  min-height: 0;
+}
+.home .heroDiagram:before,
+.home .hero:before,
+.home .heroDiagram:after {
+  display: none;
+}
+.home .modeSelect {
+  position: static;
+  transform: none;
+  background: white;
+  padding: 0;
+  display: flex;
+  width: 100%;
+}
+.home .modeSelect button {
+  flex: 1;
+  padding: 10px;
+}
+.home .mode-record {
+  width: 100%;
+  padding: var(--gutter);
+  display: grid;
+  gap: 24px;
+  font-size: 20px;
+}
+.home .mode-record h2 {
+  font-size: 36px;
+}
+.home .hnav nav,
+.home .stats,
+.home .copyHero,
+.home .links,
+.home .bloc,
+.home footer,
+.lab .hnav,
+.lab .toolnav,
+.drawer .drawerhead {
+  background: transparent;
+  color: var(--ink);
+}
+.home .how button[aria-pressed="true"] {
+  background: var(--clean);
+}
+.home .how button:nth-child(2)[aria-pressed="true"] {
+  background: var(--poisoned);
+}
+.home .how button:nth-child(3)[aria-pressed="true"] {
+  background: var(--protected);
+  color: white;
+}
+dialog:has(> .drawer),
+.drawer .drawerhead {
+  background: var(--paper);
+  color: var(--ink);
+  border-radius: 0;
+  box-shadow: none;
+}
+.drawer
+  :is(
+    .badge,
+    .mark,
+    .tab,
+    .row,
+    .file,
+    .source,
+    .summary,
+    .document,
+    article,
+    section,
+    pre,
+    code,
+    button,
+    ins,
+    del
+  ) {
+  color: var(--ink);
+  border-radius: 0;
+  box-shadow: none;
+}
+.drawer
+  :is(
+    .badge,
+    .mark,
+    .tab,
+    .row,
+    .file,
+    .source,
+    .summary,
+    .document,
+    article,
+    section,
+    pre,
+    code,
+    button
+  ) {
+  background: white;
+}
+.drawer del {
+  background: #fbd3c2;
+}
+.drawer ins {
+  background: var(--passage);
+}
+@media (max-width: 720px) {
+  .home .heroDiagram {
+    width: 100%;
+  }
+  .home .hero {
+    padding-block: 22px;
+  }
+  .shell.top .wordmark strong {
+    font-size: 26px;
+  }
+  .home .modeSelect button {
+    padding-inline: 6px;
+  }
+}
+
+.home .links a:last-child,
+.home .flow,
+.home .flow span,
+.home footer a:last-child,
+.home .how button:not([aria-pressed="true"]) > div,
+.home .how button:nth-child(2) > div {
+  color: var(--ink);
+}
+.home .how button[aria-pressed="true"] > div {
+  color: inherit;
+}
+.home .how button:hover:not([aria-pressed="true"]),
+.home .modeSelect button:hover:not([aria-pressed="true"]) {
+  color: var(--ink);
+  background: var(--clean);
+}
+:is(.shell, .drawer, .lab)
+  :is(
+    .parts button,
+    .tabs button,
+    .controls button,
+    .passage blockquote,
+    blockquote,
+    .passagelist button,
+    .slots span,
+    .rowimage,
+    .worddiff > div,
+    .wrap,
+    .results details,
+    .record pre,
+    .waiting,
+    .differences,
+    .trial,
+    .trial > div,
+    .status,
+    .empty
+  ) {
+  background: var(--white);
+  color: var(--ink);
+  border-color: var(--rule);
+  border-radius: 0;
+}
+:is(.shell, .drawer, .lab)
+  :is(.passagelist, .parts, .tabs, .controls)
+  button[aria-pressed="true"] {
+  background: var(--clean);
+  color: var(--ink);
+}
+.shell .source.fixture {
+  border-left: 6px solid var(--poisoned);
+}
+.shell .source.fixture:hover {
+  background: var(--passage);
+}
+.home .kicker,
+.lab .kicker {
+  background: transparent;
+}

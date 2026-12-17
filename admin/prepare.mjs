@@ -17,7 +17,10 @@ const assets = [
   ...sources.documents.map((d) => "data/sources/" + d.filename),
   ...models.map((m) => "data/model/" + m),
   "scripts/v2.py",
-  "scripts/quality.py",
+  ...Object.keys(JSON.parse(await fs.readFile("scripts/ocr.json"))).flatMap(
+    (n) => ["data/ocr/" + n, "data/quality/" + n + ".json"],
+  ),
+  "data/quality/report.json",
   "scripts/prepare.py",
   "scripts/__init__.py",
   ...[
@@ -69,7 +72,7 @@ if (process.argv.includes("--check")) {
     }
     execFileSync(
       path.resolve(".runtime/bin/python"),
-      ["-E", "-c", "import backend.ingest, scripts.prepare, scripts.quality"],
+      ["-E", "-c", "import backend.ingest, scripts.prepare"],
       { cwd: scratch },
     );
   } finally {
@@ -96,12 +99,6 @@ try {
     if (result.exitCode) throw Error("Sandbox step failed: " + cmd);
   }
   await run("mkdir", ["-p", cwd]);
-  await run("apt-get", ["update"], { sudo: true });
-  await run(
-    "apt-get",
-    ["install", "-y", "tesseract-ocr", "tesseract-ocr-eng"],
-    { sudo: true },
-  );
   await box.writeFiles([
     {
       path: cwd + "/requirements.txt",
@@ -128,7 +125,7 @@ try {
     ]);
   for (const args of [
     ["-m", "backend.ingest"],
-    ["-m", "scripts.quality"],
+
     ["-m", "scripts.prepare"],
   ])
     await run(cwd + "/.runtime/bin/python", args, { cwd });

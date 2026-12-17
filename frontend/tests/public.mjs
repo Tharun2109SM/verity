@@ -26,7 +26,7 @@ export async function testPublic(guest, base) {
     ["mobile", 390, 844],
   ]) {
     await page.setViewportSize({ width, height });
-    await page.goto(base);
+    await page.goto(base + "/research/legacy-home");
     await page.waitForTimeout(750);
     await page.getByRole("button", { name: "Poisoned", exact: true }).click();
     await page.getByRole("button", { name: "Protected", exact: true }).click();
@@ -69,6 +69,6 @@ export async function testPublic(guest, base) {
   assert.deepEqual(errors, []);
   await page.close();
   console.log(
-    "Anonymous Chrome desktop, tablet and mobile passed including real tamper checks",
+    "Legacy private Chrome desktop, tablet and mobile passed including real tamper checks",
   );
 }

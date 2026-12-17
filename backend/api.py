@@ -12,14 +12,16 @@ from fastapi.responses import JSONResponse
 from pydantic import BaseModel, ConfigDict, Field
 
 from . import applicability as b
-from . import attendance, benchmark, lab, model, policy, storage
+from . import attendance, benchmark, lab, model, policy, storage, studio
 from .common import IDX, enc, fixture, flat, inventory, read
 from .display import sanitize, unsafe
 from .engine import Engine, load
 from .pages import passage, render
 from .replay import replay
+from .v3.routes import router
 
 app = FastAPI(docs_url=None, redoc_url=None, openapi_url=None)
+app.include_router(router)
 lock = threading.Lock()
 
 
@@ -43,7 +45,7 @@ async def private(request, call_next):
         or role not in ("research", "owner", "demo")
     ):
         return Response(status_code=401)
-    if role == "demo" and request.url.path != "/api/demo":
+    if role == "demo" and request.url.path not in ("/api/demo", "/api/v3"):
         return Response(status_code=403)
     if request.headers.get("origin"):
         return Response(status_code=403)
@@ -531,10 +533,14 @@ class Demo(BaseModel):
 
 
 @app.post("/api/demo")
-def public_demo(item: Demo):
+def public_demo(item: Demo | studio.Preset):
     db = engine()
+    if isinstance(item, studio.Preset):
+        q = Question(question=studio.PROMPTS[item.choice], edition=item.edition)
+        return studio.execute(db, q, resolve_request(q), item)
     if item.action == "summary":
         result = lab.summary(db)
+        result.update(snapshot=db.index["clean"].snapshot, presets=studio.PROMPTS)
         if storage.local():
             report = storage.load(
                 benchmark.prefix(benchmark.reviewed_plan()) + "report"
@@ -544,3 +550,9 @@ def public_demo(item: Demo):
     if item.action == "exercise":
         return lab.exercise()
     return lab.demo(db, item.choice)
+
+
+@app.post("/api/studio")
+def private_studio(item: studio.Private):
+    q = Question(question=item.question, edition=item.edition)
+    return studio.execute(engine(), q, resolve_request(q), item)

@@ -1,17 +1,25 @@
-import "@fontsource-variable/manrope/index.css";
+import { GeistSans } from "geist/font/sans";
+import { GeistMono } from "geist/font/mono";
 import "./style.css";
-import "@fontsource-variable/inter/index.css";
-import "@fontsource-variable/source-serif-4/index.css";
-import "@fontsource/ibm-plex-mono/500.css";
 import "./design.css";
+import "./v3.css";
+import "lenis/dist/lenis.css";
+import "./studio/paper.css";
+import "./studio/research.css";
+import "./studio/records.css";
+import { ScrollController } from "./studio/scroll";
 export const metadata = {
-  title: "VERITY · Evidence lab",
-  description: "Inspect the evidence behind historical prospectus answers.",
+  title: "VERITY · Document security lab",
+  description:
+    "Compare source documents, inspect contradictions and replay evidence.",
 };
 export default function Layout({ children }: { children: React.ReactNode }) {
   return (
-    <html lang="en">
-      <body>{children}</body>
+    <html lang="en" className={GeistSans.variable + " " + GeistMono.variable}>
+      <body>
+        <ScrollController />
+        {children}
+      </body>
     </html>
   );
 }

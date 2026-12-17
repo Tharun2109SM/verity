@@ -12,6 +12,8 @@ from backend.common import ROOT, read, save
 
 
 def main():
+    v3 = "--v3" in sys.argv
+    api_port, web_port = ("8063", "3063") if v3 else ("8022", "3000")
     path = ROOT / ".local-store/access.json"
     if not path.exists():
         save(
@@ -45,7 +47,7 @@ def main():
         "uvicorn",
         "backend.api:app",
         "--port",
-        "8022",
+        api_port,
         "--host",
         "127.0.0.1",
         "--no-access-log",
@@ -54,6 +56,9 @@ def main():
         if os.getenv("VERITY_AUTHORIZED_USD") != "2":
             raise SystemExit("Metered session requires an explicit USD 2 ceiling")
         api["VERITY_AUTHORIZED_USD"] = "2"
+        api["VERITY_PORT"] = api_port
+        if v3 and os.environ.get("VERITY_COMPARISON"):
+            api["VERITY_COMPARISON"] = os.environ["VERITY_COMPARISON"]
         server = ["scripts.meter"]
     elif "--live" in sys.argv:
         # Read only server variables. Never source shell commands from the file.
@@ -84,7 +89,7 @@ def main():
         )
     web = dict(
         common,
-        BACKEND_URL="http://127.0.0.1:8022/",
+        BACKEND_URL=f"http://127.0.0.1:{api_port}/",
         OWNER_ACCESS=settings["OWNER_ACCESS"],
         RESEARCH_ACCESS=settings["RESEARCH_ACCESS"],
         NEXT_TELEMETRY_DISABLED="1",
@@ -116,7 +121,7 @@ def main():
                     "-H",
                     "127.0.0.1",
                     "-p",
-                    "3000",
+                    web_port,
                 ],
                 cwd=ROOT / "frontend",
                 env=web,

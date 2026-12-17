@@ -8,12 +8,14 @@ function error(detail: string, status = 403) {
 }
 async function handle(req: Request) {
   const access =
-    req.method === "POST" && new URL(req.url).pathname === "/api/demo"
+    req.method === "POST" &&
+    ["/api/demo", "/api/v3"].includes(new URL(req.url).pathname)
       ? "demo"
       : role(req);
   if (!access) return error("Authentication required", 401);
   const url = new URL(req.url);
-  const path = url.pathname.slice(1);
+  const path =
+    url.pathname === "/api/v3-private" ? "api/v3" : url.pathname.slice(1);
   const post = req.method === "POST";
   if (post) {
     const origin = req.headers.get("origin");
@@ -26,7 +28,7 @@ async function handle(req: Request) {
       req.headers.get("content-type") !== "application/json"
     )
       return error("Invalid request origin");
-    if (!/^api\/(demo|query|compare|replay|benchmark)$/.test(path))
+    if (!/^api\/(v3|studio|demo|query|compare|replay|benchmark)$/.test(path))
       return error("Unknown operation", 404);
   } else if (
     !/^api\/(health|evaluation|trace\/[a-f0-9]{32}|(evidence|comparison)\/[a-f0-9]{24}|export\/(summary|judgments|coverage)\.json)$/.test(
@@ -40,8 +42,11 @@ async function handle(req: Request) {
   )
     return error("Owner access required");
   try {
+    if (Number(req.headers.get("content-length")) > 4010000)
+      return error("Request too large", 413);
     const data = post ? await req.text() : undefined;
-    if (data && data.length > 4096) return error("Request too large", 413);
+    if (data && data.length > (path === "api/v3" ? 4010000 : 4096))
+      return error("Request too large", 413);
     if (path === "api/benchmark") {
       const { id, confirm } = JSON.parse(data || "{}");
       if (
@@ -77,6 +82,19 @@ async function handle(req: Request) {
     for (const name of ["content-type", "content-disposition"]) {
       const value = res.headers.get(name);
       if (value) headers.set(name, value);
+    }
+    if (
+      res.ok &&
+      path === "api/v3" &&
+      data &&
+      JSON.parse(data).op === "report" &&
+      access !== "owner"
+    ) {
+      const report = await res.json();
+      for (const pair of report.transitions ?? []) delete pair.matched;
+      for (const row of report.details ?? []) delete row.expected;
+      if (Array.isArray(report.missing)) report.missing = report.missing.length;
+      return Response.json(report, { headers });
     }
     return new Response(res.body, { status: res.status, headers });
   } catch {

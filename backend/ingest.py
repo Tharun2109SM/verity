@@ -8,8 +8,6 @@ from functools import lru_cache
 import pymupdf as pdf
 from tokenizers import Tokenizer
 
-from scripts.quality import adaptive
-
 from .common import (
     DATA,
     EDITIONS,
@@ -179,9 +177,7 @@ def extract(doc, data, archive):
         if state == "image_only":
             cache = DATA / "ocr" / (doc["sha256"] + "-" + str(n) + ".txt")
             if not cache.exists():
-                result = adaptive(p, p.rect, 3)
-                save(DATA / "quality" / (cache.name + ".json"), result)
-                save(cache, result["text"].encode())
+                raise ValueError("Restore the exact reviewed legacy OCR cache")
             ocr = cache.read_text()
             if ocr.strip():
                 stats["ocr"] += 1
@@ -269,9 +265,7 @@ def extract(doc, data, archive):
             box = list(max(p.get_image_info(), key=lambda i: i["height"])["bbox"])
             cache = DATA / "ocr" / (doc["sha256"] + "-" + str(n) + "-notice.txt")
             if not cache.exists():
-                result = adaptive(p, box, 6)
-                save(DATA / "quality" / (cache.name + ".json"), result)
-                save(cache, result["text"].encode())
+                raise ValueError("Restore the exact reviewed legacy OCR cache")
             scan = cache.read_text().strip()
             if len(scan) < 500:
                 raise ValueError("Incomplete OCR notice")

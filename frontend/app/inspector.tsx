@@ -47,7 +47,7 @@ export function Drawer({
       }}
       aria-label={title}
     >
-      <div className="drawer">
+      <div data-lenis-prevent="" className="drawer">
         <div className="drawerhead between">
           <h2>{title}</h2>
           <button onClick={close} aria-label="Close inspector">

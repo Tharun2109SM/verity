@@ -16,7 +16,7 @@ await preview(async (p, base, ctx) => {
     "/api/export/summary.json",
   ])
     assert.equal((await guest.request.get(base + path)).status(), 401);
-  await testPublic(guest, base);
+  await testPublic(ctx, base);
   await guest.close();
   p.setDefaultTimeout(16000);
   p.on("pageerror", (e) => errors.push(e.message));

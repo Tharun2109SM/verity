@@ -292,7 +292,9 @@ export async function api<T>(
   signal?: AbortSignal,
 ): Promise<T> {
   const res = await fetch(
-    "/api/" + path,
+    path === "v3" && location.pathname.startsWith("/research/v3")
+      ? "/api/v3-private"
+      : "/api/" + path,
     data
       ? {
           signal,

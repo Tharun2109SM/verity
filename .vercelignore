@@ -28,3 +28,5 @@ admin
 **/*.pem
 frontend/app/.well-known
 VERITY_Master_Prompt.md
+
+release-v3

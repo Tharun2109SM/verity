@@ -39,8 +39,7 @@ def assets():
     return hashes
 
 
-def stage():
-    dest = ROOT / "release"
+def stage(dest=ROOT / "release"):
     # Recreate only our generated service folders. Preserve project link and local env.
     for d in ["service", "frontend"]:
         path = dest / d
@@ -62,6 +61,7 @@ def stage():
         "pages.py",
         "policy.py",
         "lab.py",
+        "studio.py",
         "replay.py",
         "search.py",
         "storage.py",
@@ -71,6 +71,28 @@ def stage():
         "plan.json",
     ]:
         shutil.copy(ROOT / "backend" / f, service / "backend" / f)
+    shutil.copytree(
+        ROOT / "backend/v3",
+        service / "backend/v3",
+        ignore=lambda _, names: [
+            name
+            for name in names
+            if name
+            not in (
+                "__init__.py",
+                "billing.py",
+                "claims.py",
+                "corpus.py",
+                "engine.py",
+                "hosted.py",
+                "provider.py",
+                "routes.py",
+                "vision.py",
+                "pin.json",
+                "experiment.json",
+            )
+        ],
+    )
     (service / "main.py").write_text(
         "import os\nos.environ['VERITY_HOSTED']='1'\nfrom backend.api import app\n"
     )
