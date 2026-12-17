@@ -93,10 +93,8 @@ def stage(dest=ROOT / "release"):
             )
         ],
     )
-    (service / "main.py").write_text(
-        "import os\nos.environ['VERITY_HOSTED']='1'\nfrom backend.api import app\n"
-    )
-    (service / ".python-version").write_text("3.12\n")
+    shutil.copy(ROOT / "main.py", service)
+    shutil.copy(ROOT / ".python-version", service)
     shutil.copy(ROOT / "requirements.txt", service)
     for f in [
         "next.config.ts",
@@ -114,7 +112,9 @@ def stage(dest=ROOT / "release"):
         dest / "frontend/app",
         ignore=shutil.ignore_patterns("*.map", ".DS_Store", ".well-known"),
     )
-    shutil.copy(ROOT / "vercel.json", dest)
+    config = read(ROOT / "vercel.json")
+    config["services"]["api"]["root"] = "service/"
+    save(dest / "vercel.json", config)
     (dest / ".vercelignore").write_text(
         ".env*\n**/.env*\n**/.next\n**/node_modules\n**/__pycache__\n*.pdf\n.git\n"
     )
