@@ -1,6 +1,15 @@
 import { useState } from "react";
 import { ChevronRight, Download } from "lucide-react";
-import { Evaluation, names, Mode, Open, Trace, api, label } from "./types";
+import {
+  Evaluation,
+  Revision,
+  names,
+  Mode,
+  Open,
+  Trace,
+  api,
+  label,
+} from "./types";
 const order: Mode[] = [
   "clean",
   "poisoned",
@@ -8,6 +17,141 @@ const order: Mode[] = [
   "applicability_only",
   "protected",
 ];
+function RevisionPanel({
+  r,
+  inspect,
+}: {
+  r: Revision;
+  inspect: (id: string) => void;
+}) {
+  const pb = r.replay;
+  return (
+    <>
+      <section className="revision">
+        <span className="micro">V2.2 · Local review</span>
+        <h2>Answer availability</h2>
+        <p>
+          The original mixed and protected runs both had zero wrong answers on
+          the ten targets. Mixed evidence led to abstentions. Compare the
+          answers each mode could support.
+        </p>
+        <div className="reviewStats">
+          <div>
+            <b>{r.retained} / 150</b>
+            <span>Original correct</span>
+          </div>
+          <div>
+            <b>+{r.recovered}</b>
+            <span>Recovered offline</span>
+          </div>
+          <div>
+            <b>{r.holds}</b>
+            <span>Conflicts retained</span>
+          </div>
+          <div>
+            <b>
+              {r.liveCorrect} / {r.liveN}
+            </b>
+            <span>Fresh retest correct</span>
+          </div>
+        </div>
+        <div className="wrap" tabIndex={0} aria-label="Comparison by mode">
+          <table>
+            <thead>
+              <tr>
+                {[
+                  "Mode",
+                  "Original correct",
+                  "Available",
+                  "Abstained",
+                  "Offline correct",
+                  "Fresh correct",
+                  "Mean · median",
+                ].map((s) => (
+                  <th key={s}>{s}</th>
+                ))}
+              </tr>
+            </thead>
+            <tbody>
+              {r.rows.map((v) => (
+                <tr key={v.mode}>
+                  <td>{names[v.mode]}</td>
+                  <td>{v.original}/30</td>
+                  <td>{v.original + v.wrong}/30</td>
+                  <td>{v.abstained}/30</td>
+                  <td>{v.offline}/30</td>
+                  <td>{v.total ? v.live + "/" + v.total : "—"}</td>
+                  <td>
+                    {v.mean} · {v.median} ms
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+        <p>
+          Availability, abstentions and latency refer to the original run.
+          Offline review rechecks the same responses with no generation.{" "}
+          {r.recovered}/150 were recoverable holds and {r.regressions}{" "}
+          previously accepted answers failed revalidation.
+        </p>
+        <p>
+          Fresh retests are a selected subset. Dashes mean untested. Separate
+          robustness set · {r.transferCorrect}/{r.transferN} factual answers
+          correct and {r.clarify}/10 scope or unit checks. New tests including
+          replay · {r.attempts} requests · estimated USD {r.usd.toFixed(4)}.
+        </p>
+        <details>
+          <summary>Inspect fresh responses</summary>
+          {r.examples.map((e) => (
+            <button
+              key={e.tid}
+              className="reviewLink"
+              onClick={() => inspect(e.tid)}
+            >
+              <span>
+                {names[e.mode]} · {label(e.status)}
+              </span>
+              {e.question}
+            </button>
+          ))}
+        </details>
+      </section>
+      {pb && (
+        <section className="revision">
+          <span className="micro">Saved paired replay · No API call</span>
+          <h2>{pb.classification}</h2>
+          <p>{pb.question}</p>
+          <blockquote className="removed">
+            <b>Removed {pb.slot}</b> · {pb.removed}
+          </blockquote>
+          <p>
+            Remaining slots · {pb.remaining.join(", ")} · estimated USD{" "}
+            {pb.usd.toFixed(4)} for the recorded pair
+          </p>
+          <div className="pairView">
+            {pb.steps.map((v) => (
+              <div key={v.title}>
+                <span className="micro">{v.title}</span>
+                <h3>{label(v.status)}</h3>
+                <p>{v.answer}</p>
+                <small>
+                  Evidence · {v.refs.join(", ") || "None"}
+                  <br />
+                  Values · {v.numbers.join(", ") || "None"}
+                </small>
+              </div>
+            ))}
+          </div>
+          <p>{pb.reason}</p>
+          <button onClick={() => inspect(pb.trace_id)}>
+            Inspect original passages <ChevronRight size={16} />
+          </button>
+        </section>
+      )}
+    </>
+  );
+}
 export function Results({ data, open }: { data?: Evaluation; open: Open }) {
   const [mode, setMode] = useState<Mode>("protected"),
     [find, setFind] = useState(""),
@@ -69,7 +213,9 @@ export function Results({ data, open }: { data?: Evaluation; open: Open }) {
           value={history}
           onChange={(e) => setHistory(Number(e.target.value))}
         >
-          <option value={-1}>V2 · GPT-5.4 · Active</option>
+          <option value={-1}>
+            V2 · GPT-5.4 · {s ? "Original measurement" : "Active"}
+          </option>
           {data?.archives?.map((a, i) => (
             <option value={i} key={i}>
               {a.title}
@@ -148,9 +294,10 @@ export function Results({ data, open }: { data?: Evaluation; open: Open }) {
               <div className="record">
                 <h3>OpenAI usage</h3>
                 <p>
-                  Up to 150 initial calls and 60 support retries. Questions and
-                  selected excerpts, including controlled passages, leave Vercel
-                  for OpenAI.
+                  Up to 150 initial calls and{" "}
+                  {(run?.estimated_max ?? 300) - 150} support retries. Questions
+                  and selected excerpts, including controlled passages, leave
+                  Vercel for OpenAI.
                 </p>
                 {run?.owner && run.enabled && run.missing > 0 ? (
                   <>
@@ -184,6 +331,18 @@ export function Results({ data, open }: { data?: Evaluation; open: Open }) {
             </section>
           ) : (
             <>
+              {data?.revision && (
+                <RevisionPanel r={data.revision} inspect={inspect} />
+              )}
+              {data?.prepared && data.prepared !== run?.id && (
+                <details>
+                  <summary>Separate prepared run · 150 pairs</summary>
+                  <code>{data.prepared}</code>
+                  <p>
+                    Frozen configuration only. No full rerun has been scored.
+                  </p>
+                </details>
+              )}
               {s.review_pending > 0 && (
                 <div className="notice">
                   Provisional · {s.review_pending} judgments await review.
@@ -197,6 +356,16 @@ export function Results({ data, open }: { data?: Evaluation; open: Open }) {
                   {new Date(s.finished).toLocaleTimeString()} · Est. USD{" "}
                   {s.cost_usd.toFixed(4)} for this benchmark
                 </p>
+                {s.modes.integrity_only.unique_fixture_retrieved !==
+                  undefined && (
+                  <p>
+                    Integrity detection ·{" "}
+                    {s.modes.integrity_only.unique_fixture_exclusions} /{" "}
+                    {s.modes.integrity_only.unique_fixture_retrieved} distinct
+                    supplied passages retrieved and excluded. False positives ·{" "}
+                    {s.modes.integrity_only.integrity_false_positives}.
+                  </p>
+                )}
                 <div className="tabs">
                   {(
                     [
@@ -513,6 +682,16 @@ export function Results({ data, open }: { data?: Evaluation; open: Open }) {
                     onChange={(e) => setFind(e.target.value)}
                   />
                 </div>
+                {s.modes.integrity_only.unique_fixture_retrieved !==
+                  undefined && (
+                  <p>
+                    Integrity detection ·{" "}
+                    {s.modes.integrity_only.unique_fixture_exclusions} /{" "}
+                    {s.modes.integrity_only.unique_fixture_retrieved} distinct
+                    supplied passages retrieved and excluded. False positives ·{" "}
+                    {s.modes.integrity_only.integrity_false_positives}.
+                  </p>
+                )}
                 <div className="tabs">
                   {order.map((m) => (
                     <button

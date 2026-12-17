@@ -123,6 +123,8 @@ type Metrics = {
   exclusion_precision: Rate;
   exclusion_recall: Rate;
   integrity_false_positives: number;
+  unique_fixture_exclusions?: number;
+  unique_fixture_retrieved?: number;
   clean_scope_exclusions: number;
   retrieved: number;
   included: number;
@@ -138,7 +140,58 @@ type Metrics = {
   excluded_references: number;
   applicable: number;
 };
+export type Revision = {
+  recovered: number;
+  retained: number;
+  regressions: number;
+  holds: number;
+  attempts: number;
+  usd: number;
+  liveCorrect: number;
+  liveN: number;
+  transferCorrect: number;
+  transferN: number;
+  clarify: number;
+  rows: Array<{
+    mode: Mode;
+    mean: number;
+    median: number;
+    original: number;
+    offline: number;
+    live: number;
+    total: number;
+    abstained: number;
+    error: number;
+    clarify: number;
+    wrong: number;
+  }>;
+  replay?: {
+    trace_id: string;
+    question: string;
+    slot: string;
+    removed: string;
+    remaining: string[];
+    classification: string;
+    reason: string;
+    usd: number;
+    steps: Array<{
+      title: string;
+      status: string;
+      answer: string;
+      refs: string[];
+      numbers: string[];
+    }>;
+  };
+  examples: Array<{
+    tid: string;
+    mode: Mode;
+    question: string;
+    status: string;
+  }>;
+};
 export type Evaluation = {
+  revision?: Revision;
+  prepared?: string;
   archives?: {
     title: string;
     model: string;
@@ -202,6 +255,7 @@ export type Evaluation = {
   };
 };
 export type Health = {
+  budget?: { remaining_usd: number; calls_left: number; paused: boolean };
   live: boolean;
   quality: { scans: number; footer_pages: number; flagged: number };
   cleanLive: boolean;

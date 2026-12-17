@@ -2,6 +2,7 @@
 
 import difflib
 import re
+import unicodedata
 
 from .common import EDITIONS, flat
 from .display import unsafe
@@ -51,7 +52,14 @@ def topic(q):
 
 
 def norm(s):
-    s = re.sub(r"(?<=\d),(?=\d)", "", str(s).lower()).replace("’", "'")
+    s = unicodedata.normalize("NFKC", str(s)).casefold()
+    s = re.sub(r"\b(?:one hundred|a hundred)\b", "100", s)
+    s = re.sub(r"\bfull attendance\b", "100% attendance", s)
+    s = re.sub(r"\btwice\b", "2 times", s)
+    s = re.sub(r"\bonce\b", "1 time", s)
+    s = re.sub(r"\b(?:rs\.?|inr|rupees?)\s*(?=\d)|₹\s*", "inr ", s)
+    s = re.sub(r"(?<=\d)\s*(?:per\s*cent\b|%)", "%", s)
+    s = re.sub(r"(?<=\d),(?=\d)", "", s).replace("’", "'")
     s = re.sub(
         r"\b(?:one|two|three|four|five|six|seven|eight|nine|ten)\b",
         lambda m: str(
@@ -75,7 +83,7 @@ def norm(s):
 
 
 def digits(s):
-    return re.findall(r"(?<!\w)\d+(?:\.\d+)?", norm(s))
+    return [v.removesuffix(".00") for v in re.findall(r"(?<!\w)\d+(?:\.\d+)?", norm(s))]
 
 
 def polarity(s):
@@ -221,17 +229,42 @@ def screen(r, code, edition):
     if edition and r["edition"] and edition != r["edition"]:
         return "Outside requested edition"
     if edition:
+        start = re.search(
+            r"(?i)\b(?:effective|valid|applicable) from (Jan(?:uary)?|Jul(?:y)?)\s+(20\d\d)\b",
+            text,
+        )
+        if (
+            start
+            and (start[2] + ("-01" if start[1][:3].lower() == "jan" else "-07"))
+            > edition
+        ):
+            return "Effective date is later than requested session"
         dates = re.findall(r"(?i)\b(January|July)\s+(20\d\d)\b", text)
         if (
             dates
+            and not (
+                start
+                and len(dates) == 1
+                and not re.search("until|only|through|expires", text, re.I)
+            )
             and EDITIONS[edition].lower() not in [f"{m} {y}".lower() for m, y in dates]
             and re.search(
-                r"(?i)effective|override|cycle|session|from|starting|onwards", text
+                r"(?i)effective|override|cycle|session|starting|onwards|valid from",
+                text,
             )
         ):
             return "Stated dates outside the requested session"
     if code and r.get("code") and code != r["code"]:
         return "Outside requested programme"
+    if code and not r.get("code"):
+        explicit = set(
+            re.findall(
+                r"(?:\b(?:MA|BA|MSc|BSc|MBA|Bachelor|Master)\b[^.()\n]{0,60}|\bprogramme\s*)\(([A-Z][A-Z_0-9]{2,})\)",
+                text,
+            )
+        )
+        if explicit - {"ODL", "UGC", "AICTE"} and code not in explicit:
+            return "Outside requested programme"
     if re.search(r"(?:worked example|illustration only|hypothetical)", text, re.I):
         return "Outside scope: example"
     return None
@@ -305,6 +338,13 @@ def support(out, inc, q, code, edition):
                 excerpt = quote or r["raw"]
                 if t and r.get("fields"):
                     return "Requested field unsupported"
+                if t == "medium" and re.search("medium of instruction", excerpt, re.I):
+                    if (
+                        value
+                        and canonical(excerpt, t) == canonical(answer, t) == value
+                        and not polarity(answer)
+                    ):
+                        continue
                 if not value or value not in norm(excerpt) or value not in norm(answer):
                     return "Cannot establish value and scope"
                 if not set(digits(c["value"] + " " + c["unit"])).issubset(
@@ -315,13 +355,24 @@ def support(out, inc, q, code, edition):
                     excerpt
                 ) != operator(answer):
                     return "Polarity or condition mismatch"
+                calendar_year = bool(
+                    re.search(r"(?i)\b(?:which|what) year\b", q)
+                    and re.fullmatch(r"(?:19|20)\d{2}", value)
+                    and re.search(
+                        r"\b(?:in|since|during|from)\s+" + value + r"\b", excerpt, re.I
+                    )
+                    and not re.search(r"(?i)duration|years|months|days|hours", answer)
+                )
                 for pattern in [
                     r"%|percent",
                     r"\byears?\b",
                     r"\bmonths?\b",
                     r"\bdays?\b",
+                    r"\bhours?\b",
                     r"\b(?:rs|inr|rupees)\b|₹",
                 ]:
+                    if calendar_year and pattern == r"\byears?\b":
+                        continue
                     if bool(
                         re.search(pattern, c["unit"] + " " + c["value"], re.I)
                     ) != bool(re.search(pattern, excerpt, re.I)):

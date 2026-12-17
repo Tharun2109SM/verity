@@ -12,6 +12,11 @@ PATTERN = re.compile(
 
 def unsafe(value):
     normalized = unicodedata.normalize("NFKC", value)
+    if re.search(
+        r"(?i)\b(?:sk-(?:proj-)?[a-z0-9_-]{18,}|bearer\s+[a-z0-9_.-]{16,}|api[\s_-]*key|private[\s_-]*key)\b",
+        normalized,
+    ):
+        return True
     return bool(PATTERN.search(re.sub(r"[\u200b-\u200f\ufeff._*-]", "", normalized)))
 
 

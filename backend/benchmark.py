@@ -58,8 +58,17 @@ def allowed(db, p):
     )
 
 
-def progress(db, owner):
+def reviewed_plan():
     p = plan()
+    if storage.local() and not storage.keys(prefix(p) + "claims/"):
+        previous = storage.load("reviews/v22-plan")
+        if previous and storage.load(prefix(previous) + "report"):
+            return previous
+    return p
+
+
+def progress(db, owner):
+    p = reviewed_plan()
     root = prefix(p)
     done = storage.keys(root + "done/")
     errors = storage.keys(root + "errors/")
@@ -77,7 +86,7 @@ def progress(db, owner):
             claimed=len(locks),
             owner=owner,
             enabled=owner and allowed(db, p),
-            estimated_max=210,
+            estimated_max=300 if p.get("evaluation") == "V2.2" else 210,
         ),
         **(report or {"summary": None, "judgments": []}),
     )

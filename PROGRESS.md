@@ -1,5 +1,20 @@
 # VERITY V2 · 17 December 2026
 
+## V2.2 engineering and verification
+
+- [x] Preserve the original 150 predictions and first 165 ledger entries. Recheck their digests.
+- [x] Review all 41 abstentions and all 30 clean versus integrity pairs. Maintain the [25-issue checklist](private/v22/CHECKLIST.md).
+- [x] Render, inspect and classify 38 scanned regions. Hold unapproved content separately.
+- [x] Implement evidence checks, retrieval changes, clarification, replay and budget handling.
+- [x] Freeze the separate development set before paid generation. Recheck 150 saved outputs and review 21 recoveries.
+- [x] Retest five protected failures, four clean failures, all 25 protected regression controls and 30 independent cases. Preserve first-pass results and all paired replay attempts.
+- [x] Verify 192 tests, build, TypeScript, Chrome, signed results, Linux cold starts and release boundaries. See [final audit](results/validator-v22/FINAL_AUDIT.md).
+- [ ] Promote complete verified scan text only after resolving the outstanding regions and obtaining operator approval.
+- [ ] Run the separate full 150-pair experiment only with new funding and call authorization.
+- [ ] Verify hosted controls and distributed dollar reservations before any separately authorized deployment.
+
+## Historical work log
+
 - [x] Confirm the initial local-only authorization and inspect the supplied V2 PDF and evaluator.
 - [x] Verify 1,329 pages, signed extraction, mixed delta and edition metadata. Archive the prior OpenAI plan and verify Qwen history.
 - [x] Check ten reference facts and twenty separate controls on rendered pages. Keep all grading data offline.

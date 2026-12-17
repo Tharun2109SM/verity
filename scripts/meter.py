@@ -14,6 +14,7 @@ from backend.common import HOSTED, ROOT, enc, now, read, save, sha
 # Nanodollars. Reserve at uncached standard rates, using byte length plus a
 # generous allowance for schema and service framing. Output includes reasoning.
 CAP = 2_000_000_000
+REQUEST_LIMIT = 1000
 MODEL = "gpt-5.4-2026-03-05"
 BOOK = ROOT / ".local-store/activation-v2"
 RATES = dict(input=2500, cached=250, output=15000)
@@ -72,6 +73,8 @@ def reserve(folder, req, tag, rpm, margin=0):
         with locked(folder) as book:
             if book.get("stop"):
                 raise Halt(book["stop"])
+            if len(book["entries"]) >= REQUEST_LIMIT:
+                raise Halt("Task request ceiling reached")
             if charged(book) + estimate + margin > CAP:
                 raise Halt("Budget boundary reached")
             t = time.time()
@@ -132,7 +135,7 @@ def settle(folder, key, record, elapsed):
 def configure(tag, margin=0, *, interactive=False):
     if HOSTED or os.getenv("VERITY_AUTHORIZED_USD") != "2":
         raise Halt("Local authorization required")
-    if interactive and not (BOOK / "ledger.json").is_file():
+    if not (BOOK / "ledger.json").is_file():
         raise Halt("Missing experiment ledger")
     values = {}
     for line in (ROOT / ".env").read_text().splitlines():
@@ -158,7 +161,7 @@ def configure(tag, margin=0, *, interactive=False):
         VERITY_LOCAL="1",
         OPENAI_API_KEY=key,
         OPENAI_MODEL=MODEL,
-        MAX_OPENAI_CALLS="240",
+        MAX_OPENAI_CALLS=str(REQUEST_LIMIT),
         CALLS_PER_MINUTE=str(rpm),
         ALLOW_FIXTURE_OPENAI="1",
         RECORD_SECRET=access["RECORD_SECRET"],
@@ -178,7 +181,7 @@ def configure(tag, margin=0, *, interactive=False):
 
     def metered(req, allowed, log):
         try:
-            if interactive and not (BOOK / "ledger.json").is_file():
+            if not (BOOK / "ledger.json").is_file():
                 raise Halt("Missing ledger")
             k = reserve(BOOK, req, tag(), rpm, margin)
         except Halt:
@@ -211,6 +214,16 @@ def configure(tag, margin=0, *, interactive=False):
         )
         return out
 
+    def balance():
+        # Atomic ledger replacement means readers see a complete snapshot.
+        data = read(BOOK / "ledger.json")
+        return dict(
+            remaining_usd=max(0, CAP - charged(data)) / 1e9,
+            calls_left=max(0, REQUEST_LIMIT - len(data["entries"])),
+            paused=bool(data.get("stop")),
+        )
+
+    metered.balance = balance
     metered.meter = True
     model.generate = metered
     return Path(BOOK)

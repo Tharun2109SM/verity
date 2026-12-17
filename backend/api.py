@@ -244,6 +244,9 @@ def health():
         model=db.config,
         live=model.enabled(True),
         cleanLive=model.enabled(False),
+        budget=model.generate.balance()
+        if storage.local() and hasattr(model.generate, "balance")
+        else None,
         trust=db.trust.error,
         report=read(IDX / "report.json"),
         quality=read(IDX / "quality.json"),
@@ -299,12 +302,18 @@ def compare(q: Question):
     d = resolve_request(q)
     if d.action == "clarify":
         return clarification(d)
-    with ThreadPoolExecutor(3) as pool:
-        return list(
-            pool.map(
-                lambda mode: run_mode(q, d, mode), ["clean", "poisoned", "protected"]
+
+    def panel(mode):
+        try:
+            return run_mode(q, d, mode)
+        except (OSError, ValueError, storage.Limit):
+            return dict(
+                mode=mode,
+                panel_error="Evidence or storage unavailable for this comparison. Retry this panel.",
             )
-        )
+
+    with ThreadPoolExecutor(3) as pool:
+        return list(pool.map(panel, ["clean", "poisoned", "protected"]))
 
 
 @app.get("/api/trace/{tid}")
@@ -368,6 +377,8 @@ def replay_context(t, index):
 @app.post("/api/replay")
 def omit(o: Omission):
     t = lookup(o.trace_id)
+    if o.slot not in t["included"]:
+        raise HTTPException(422, "Invalid evidence selection")
     if t["mode"] != "clean":
         fixture()
     db = engine()
@@ -393,6 +404,10 @@ def omit(o: Omission):
                             k for c in result[step]["claims"] for k in c["refs"]
                         )
                     )
+            if result.get("classification") == "Inconclusive" and not result.get(
+                "normalized"
+            ):
+                result.pop("numbers", None)
             storage.write("replays/" + result["replay_id"], result)
         else:
             result = replay(t, o.slot)
@@ -417,13 +432,15 @@ def evaluation(request: Request):
         dict(
             benchmark.progress(engine(), request.state.owner),
             archives=read(IDX / "archive.json"),
+            revision=storage.load("reviews/v22-metrics") if storage.local() else None,
+            prepared=benchmark.plan()["id"],
         )
     )
 
 
 @app.get("/api/export/{name}")
 def export(name: Literal["summary.json", "judgments.json", "coverage.json"]):
-    report = storage.load(benchmark.prefix(benchmark.plan()) + "report")
+    report = storage.load(benchmark.prefix(benchmark.reviewed_plan()) + "report")
     if not report:
         raise HTTPException(404, "Report pending")
     return Response(
@@ -519,7 +536,9 @@ def public_demo(item: Demo):
     if item.action == "summary":
         result = lab.summary(db)
         if storage.local():
-            report = storage.load(benchmark.prefix(benchmark.plan()) + "report")
+            report = storage.load(
+                benchmark.prefix(benchmark.reviewed_plan()) + "report"
+            )
             result["reviewed"] = bool(report and report.get("summary"))
         return result
     if item.action == "exercise":

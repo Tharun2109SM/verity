@@ -85,7 +85,8 @@ def validate(traces, plan, questions):
         )
         check(r["edition"] == q["session"], "Edition mismatch")
         check(
-            len(r["calls"]) <= 1 + int(r["checks"]["B"])
+            len(r["calls"])
+            <= 1 + int(r["checks"]["B"] or plan.get("evaluation") == "V2.2")
             and (
                 r["calls"]
                 or r["status"]

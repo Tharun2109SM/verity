@@ -26,6 +26,13 @@ def main():
                 ]
             },
         )
+    if (
+        "--live" in sys.argv
+        and (ROOT / ".local-store/activation-v2/ledger.json").is_file()
+    ):
+        raise SystemExit(
+            "This checkout has an active dollar ledger. Start with --metered."
+        )
     settings = read(path)
     env = {
         k: v

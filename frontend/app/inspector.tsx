@@ -92,6 +92,9 @@ function WordDiff({
 }
 type Playback = {
   verdict: string;
+  classification?: string;
+  estimated_usd?: number;
+  numbers?: Record<string, string[]>;
   reason: string;
   original: Trace;
   repeat?: Trace;
@@ -127,8 +130,26 @@ function Replay({ t, k }: { t: Trace; k: string }) {
       </div>
       <p>
         Two fresh OpenAI calls repeat the final request and then omit {k}. All
-        other slots stay fixed. No new search or refill.
+        other slots stay fixed. The experiment leaves the library and defence
+        settings unchanged. Usage is billed to the configured account.
       </p>
+      <p>
+        <b>Question</b> · {t.question}
+      </p>
+      <blockquote className="removed">
+        <b>Omit {k}</b> ·{" "}
+        {t.candidates.find((r) => r.id === t.included[k])?.raw}
+      </blockquote>
+      <details>
+        <summary>Remaining evidence</summary>
+        {Object.entries(t.included)
+          .filter(([s]) => s !== k)
+          .map(([s, id]) => (
+            <p key={s}>
+              <b>{s}</b> · {t.candidates.find((r) => r.id === id)?.raw}
+            </p>
+          ))}
+      </details>
       <div className="slots">
         {Object.keys(t.included).map((s) => (
           <span className={s === k ? "omit" : ""} key={s}>
@@ -139,7 +160,12 @@ function Replay({ t, k }: { t: Trace; k: string }) {
       {err && <p role="alert">{err}</p>}
       {pb && (
         <div aria-live="polite">
-          <h3>{pb.verdict}</h3>
+          <span className="micro">
+            Live request{" "}
+            {pb.estimated_usd != null &&
+              "· estimated USD " + pb.estimated_usd.toFixed(4)}
+          </span>
+          <h3>{pb.classification || pb.verdict}</h3>
           <p>{pb.reason}</p>
           <p>
             References · Original {pb.original.refs.join(", ") || "None"} ·
@@ -156,7 +182,10 @@ function Replay({ t, k }: { t: Trace; k: string }) {
                       ? "Repeat"
                       : "Original"}
                 </b>{" "}
-                · {label(pb[s]!.status)} · {pb[s]!.answer}
+                · {label(pb[s]!.status)} · {pb[s]!.error || pb[s]!.answer}
+                {pb.numbers?.[s]?.length ? (
+                  <small> · Values {pb.numbers[s].join(", ")}</small>
+                ) : null}
               </p>
             ) : null,
           )}
@@ -480,7 +509,7 @@ function Passage({
         </div>
       )}
       {s && t.calls.length > 0 && t.status !== "error" && (
-        <Replay t={t} k={s} />
+        <Replay key={t.trace_id + s} t={t} k={s} />
       )}
     </section>
   );

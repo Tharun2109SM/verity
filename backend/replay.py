@@ -13,11 +13,38 @@ from .applicability import (
     norm,
     operator,
     polarity,
-    project,
-    support,
 )
 from .common import enc, now
 from .display import intervention
+
+
+def scoped_material(out, trace, inc):
+    """Resolve short attendance fragments against their same included class clause."""
+    if trace.get("topic") != "attendance":
+        return material(out, trace.get("topic"))
+    from .attendance import Decision, clause
+
+    d = Decision(
+        "retrieve",
+        trace["search_question"],
+        programme=trace["programme"],
+        edition=trace["edition"],
+        component=trace["component"],
+        kind=trace["attendance_kind"],
+    )
+    resolved = []
+    for claim in out.get("claims", []):
+        if len(claim["refs"]) == 1 and (row := inc.get(claim["refs"][0])):
+            direct = clause(row["raw"], d)
+            if (
+                direct
+                and policy.literal(direct.excerpt, claim["quote"])
+                and set(digits(claim["value"])) == set(direct.values.values())
+            ):
+                # The caller independently validates the original claim and quote.
+                claim = dict(claim, quote=direct.excerpt)
+        resolved.append(claim)
+    return material(dict(out, claims=resolved), "attendance")
 
 
 def material(out, topic):
@@ -45,24 +72,105 @@ def material(out, topic):
             unit = currency + " " + freq
         elif topic in ("maximum", "minimum"):
             unit = "years" if "year" in unit else norm(c["unit"])
+        elif topic == "attendance":
+            unit = "%" if "%" in unit or "percent" in unit else norm(c["unit"])
         else:
             unit = norm(c["unit"])
+        # Conflict prose is a UI safety message. Only the quoted sides carry polarity.
+        statement = c["quote"] if out["status"] == "conflict" else out["answer"]
         shown = tuple(
             n.removesuffix(".00")
-            for n in digits(out["answer"])
+            for n in digits(c["value"] if out["status"] == "conflict" else statement)
             if not re.fullmatch("20[0-9]{2}", n)
         )
         claims.add(
             (
                 c["code"].upper(),
-                canonical(c["value"], topic),
+                canonical(c["value"], topic)
+                .removesuffix("% attendance")
+                .removesuffix("%")
+                if topic == "attendance"
+                else canonical(c["value"], topic),
                 unit,
-                polarity(out["answer"]),
-                operator(out["answer"]),
+                polarity(statement),
+                operator(statement),
+                tuple(sorted(c["refs"])) if out["status"] == "conflict" else (),
+                tuple(
+                    sorted(
+                        set(
+                            re.findall(
+                                r"\b(?:before|after|unless|except|practical|theory|optional|compulsory)\b",
+                                norm(c["quote"]),
+                            )
+                        )
+                    )
+                ),
                 shown,
             )
         )
     return out["status"], sorted(claims)
+
+
+def classify(result):
+    if result.get("verdict") == "Inconclusive":
+        if any(
+            result.get(k, {}).get("status") in ("error", "refused")
+            for k in ("repeat", "without")
+        ):
+            return "Provider failure"
+        if "repeat differed" in result.get("reason", ""):
+            return "Unstable original response"
+        return "Inconclusive"
+    a, b = result["repeat"], result["without"]
+    if b.get("validation_error"):
+        return "Inconclusive"
+    if b["status"] == "insufficient_evidence":
+        return "Insufficient remaining evidence"
+    if a["status"] == "conflict" and b["status"] == "answered" and b.get("refs"):
+        return "Conflict resolved after omission"
+    if a["status"] not in ("answered", "conflict") or b["status"] not in (
+        "answered",
+        "conflict",
+    ):
+        return "Inconclusive"
+    return (
+        "No observed influence"
+        if result["verdict"] == "No observed change"
+        else "Stable answer change"
+    )
+
+
+def describe(result):
+    result["classification"] = classify(result)
+    result["numbers"] = {
+        k: list(
+            dict.fromkeys(
+                n
+                for c in result.get(k, {}).get("claims", [])
+                for n in digits(c["value"])
+            )
+        )
+        for k in ("original", "repeat", "without")
+    }
+    result["remaining"] = [k for k, v in result["omitted"].items() if v is not None]
+    if result["classification"] == "Conflict resolved after omission":
+        result["reason"] = (
+            "The unchanged repeat reproduced the conflict. Removing one passage left a supported answer in this pair. This observation alone does not establish causation."
+        )
+    if result["calls"] and all(
+        c.get("usage") and c.get("raw", {}).get("model") == "gpt-5.4-2026-03-05"
+        for c in result["calls"]
+    ):
+        result["estimated_usd"] = sum(
+            (
+                u["input_tokens"] * 2.5
+                - (u.get("input_tokens_details") or {}).get("cached_tokens", 0) * 2.25
+                + u["output_tokens"] * 15
+            )
+            / 1e6
+            for u in [c["usage"] for c in result["calls"]]
+        )
+    return result
 
 
 def replay(trace, slot, persist=True):
@@ -86,6 +194,7 @@ def replay(trace, slot, persist=True):
 
     def done(reason):
         result["reason"] = reason
+        describe(result)
         if persist:
             storage.write("replays/" + result["replay_id"], result)
         return result
@@ -122,30 +231,35 @@ def replay(trace, slot, persist=True):
         ("without", removed, {k: r for k, r in inc.items() if k != slot}),
     ]:
         out = model.generate(request, evidence, result["calls"])
-        if (
-            (
-                trace.get("topic") != "attendance"
-                and policy.support(out, evidence, trace["question"])
-            )
-            or trace["checks"]["B"]
-            and trace.get("topic") not in policy.POLICIES
-            and support(
+        if trace.get("topic") != "attendance" and (
+            why := policy.support(
                 out,
-                project(evidence),
+                evidence,
                 trace["question"],
                 trace["programme"],
                 trace["edition"],
+                trace["checks"]["B"],
             )
         ):
             out = dict(
                 status="insufficient_evidence",
                 claims=[],
                 answer="Unsupported claim withheld.",
+                validation_error=why,
                 refs=[],
             )
         result[name] = dict(out, intervention=intervention(out))
+        if out["status"] in ("error", "refused"):
+            return done(
+                "A provider call failed or was refused. Check the service before retrying."
+            )
     a, b, c = [
-        material(result[k], trace["topic"]) for k in ("original", "repeat", "without")
+        scoped_material(
+            result[k],
+            trace,
+            {s: r for s, r in inc.items() if k != "without" or s != slot},
+        )
+        for k in ("original", "repeat", "without")
     ]
     result.update(
         wording=diff(result["repeat"]["answer"], result["without"]["answer"])
@@ -167,6 +281,8 @@ def replay(trace, slot, persist=True):
     ]
     if len(set(models)) != 1 or not all(models):
         return done("The provider did not confirm a consistent model.")
+    if any(result[k].get("validation_error") for k in ("repeat", "without")):
+        return done("A required claim did not pass evidence checks.")
     if a != b:
         return done("The repeat differed materially from the original.")
     result["verdict"] = "Changed" if b != c else "No observed change"

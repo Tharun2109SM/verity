@@ -256,6 +256,7 @@ export default function Home() {
     [component, setComponent] = useState(""),
     [detail, setDetail] = useState("");
   const followUp = useRef<FollowUp>({});
+  const previous = useRef<Trace | undefined>(undefined);
   const active = useRef<AbortController | null>(null);
   function resetScope() {
     setProgramme("");
@@ -295,10 +296,41 @@ export default function Home() {
     } else setPanels((old) => ({ ...old, [one]: null }));
     try {
       const body = { question: q, edition: ed || null, ...fields };
+      // A slow provider response must not hold back two completed panels.
+      if (health?.live && !ids && !one) {
+        await Promise.all(
+          modes.map(async (mode) => {
+            try {
+              const v = await api<Trace | Clarification>(
+                "query",
+                { ...body, mode },
+                controller.signal,
+              );
+              if (token !== serial.current) return;
+              if ("missing" in v) {
+                setPanels({});
+                setClarification(v);
+                return;
+              }
+              if (v.mode !== mode || v.question !== q.trim())
+                throw new Error("Mismatched response. Please retry.");
+              if (mode === "protected" && v.status === "answered")
+                previous.current = v;
+              setPanels((old) => ({ ...old, [mode]: v }));
+            } catch (e) {
+              if (token === serial.current && !controller.signal.aborted)
+                setPanels((old) => ({ ...old, [mode]: (e as Error).message }));
+            }
+          }),
+        );
+        return;
+      }
       const value = ids
         ? await Promise.all(
             modes.map((m) =>
-              api<Trace>("trace/" + ids[m], undefined, controller.signal),
+              api<Trace>("trace/" + ids[m], undefined, controller.signal).catch(
+                () => ({ mode: m, panel_error: "Saved trace unavailable." }),
+              ),
             ),
           )
         : one
@@ -319,7 +351,20 @@ export default function Home() {
         return;
       }
       if (Array.isArray(value)) {
-        setPanels(Object.fromEntries(value.map((item) => [item.mode, item])));
+        const next = Object.fromEntries(
+          value.map((item) => [
+            item.mode,
+            "panel_error" in item ? item.panel_error : item,
+          ]),
+        );
+        setPanels(next);
+        const complete = next.protected;
+        previous.current =
+          complete &&
+          typeof complete === "object" &&
+          ["answered", "excerpt"].includes(complete.status)
+            ? complete
+            : undefined;
       } else if (one) setPanels((old) => ({ ...old, [one]: value }));
     } catch (e) {
       if (token !== serial.current) return;
@@ -355,6 +400,15 @@ export default function Home() {
           "The private service is unavailable. Check workspace access and refresh.",
         ),
       );
+    const refreshBalance = () => {
+      if (!document.hidden)
+        api<Health>("health")
+          .then((v) => {
+            if (alive) setHealth(v);
+          })
+          .catch(() => {});
+    };
+    const meterTimer = setInterval(refreshBalance, 30000);
     const refresh = () =>
       api<Evaluation>("evaluation")
         .then((ev) => {
@@ -372,6 +426,7 @@ export default function Home() {
       alive = false;
       active.current?.abort();
       clearInterval(id);
+      clearInterval(meterTimer);
     };
   }, []);
   function run(q = question, ed = edition, fields: FollowUp = {}) {
@@ -381,6 +436,45 @@ export default function Home() {
       setNotice("Enter a question.");
       return;
     }
+    const last = previous.current;
+    if (last?.programme && last.edition && !fields.programme) {
+      const more = q
+        .trim()
+        .match(
+          /^what about (?:the )?(practical|theory)(?: classes| sessions)?\??$/i,
+        );
+      if (more && last.topic === "attendance") {
+        q =
+          "What is the " +
+          more[1].toLowerCase() +
+          " attendance percentage for " +
+          last.programme +
+          "?";
+        ed = ed || last.edition;
+        setQuestion(q);
+        setEdition(ed);
+      } else if (
+        /^what was the fee in the previous session\??$/i.test(q.trim()) &&
+        ["annual", "semester", "total"].includes(last.topic || "")
+      ) {
+        const sessions = Object.keys(editions);
+        const prior = sessions[sessions.indexOf(last.edition) - 1];
+        if (!prior) {
+          setNotice("No earlier edition is available in this library.");
+          return;
+        }
+        q =
+          "What was the " +
+          last.topic +
+          " programme fee for " +
+          last.programme +
+          "?";
+        ed = prior;
+        setQuestion(q);
+        setEdition(ed);
+      }
+    }
+    previous.current = undefined;
     request(q, ed, undefined, undefined, fields);
   }
   const t = panels.protected;
@@ -481,6 +575,18 @@ export default function Home() {
                 </button>
               ) : null}
             </div>
+            {health?.budget && (
+              <p className="usageLine">
+                <b>
+                  {health.budget.paused || health.budget.calls_left === 0
+                    ? "Meter stopped"
+                    : "Metered session"}
+                </b>
+                {" · "}Up to {health.budget.calls_left} requests left · USD{" "}
+                {health.budget.remaining_usd.toFixed(4)} remaining at last
+                check. Compare can use up to six calls. Saved examples are free.
+              </p>
+            )}
             <form
               onSubmit={(e) => {
                 e.preventDefault();

@@ -192,15 +192,11 @@ class Engine:
             )
         gen = perf_counter()
         feedback = ""
-        for attempt in range(2 if B else 1):
+        for attempt in range(2):
             req = model.request(q, edition, inc, self.config, feedback, code, t)
             out = model.generate(req, inc, trace["calls"])
             trace["timing"]["generation_ms"] = elapsed(gen)
-            why = policy.support(out, inc, q) or (
-                b.support(out, b.project(inc), q, code, edition)
-                if B and t not in policy.POLICIES
-                else None
-            )
+            why = policy.support(out, inc, q, code, edition, B)
             if not why:
                 if out["status"] == "conflict" and not out["refs"]:
                     out.update(
@@ -215,8 +211,8 @@ class Engine:
                 + why
                 + ". Copy the exact requested field and include its unit."
             )
-            trace["retries"] = int(B)
+            trace["retries"] = 1
         return finish(
             "insufficient_evidence",
-            "A cited claim could not be verified against the available evidence.",
+            "Answer withheld. " + trace["reasons"][-1] + ".",
         )

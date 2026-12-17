@@ -211,7 +211,7 @@ def main():
         p = dict(
             id="oa-" + uuid4().hex,
             dataset="V2",
-            evaluation="V2.1",
+            evaluation="V2.2",
             config=frozen,
             delta=delta,
             pairs=pairs,

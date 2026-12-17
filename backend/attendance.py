@@ -179,7 +179,9 @@ class Catalogue:
                     )
 
     def alias(self, name, code):
-        for item in (name, re.sub(r"\s*\([^()]*\)\s*$", "", name)):
+        short = re.sub(r"(?i)^master of arts\b", "MA", name.strip())
+        short = re.sub(r"(?i)^bachelor of arts\b", "BA", short)
+        for item in (name, short, re.sub(r"\s*\([^()]*\)\s*$", "", name)):
             key = words(item)
             if len(key.strip()) >= 5 and len(key.split()) >= 2:
                 self.names.setdefault(key, set()).add(code)
@@ -204,6 +206,22 @@ def catalogue(db):
 def resolve(q, db):
     text, kind = intent(q.question)
     text = policy.normalize(text)
+    if not kind and re.fullmatch(
+        r"(?i)what about (?:the )?(?:theory|practical) classes\??", text
+    ):
+        return Decision(
+            "clarify",
+            text,
+            "Which requirement do you mean for these classes?",
+            conflict=True,
+        )
+    if re.search(r"(?i)\b(?:previous|prior|last) (?:session|edition|cycle)\b", text):
+        return Decision(
+            "clarify",
+            text,
+            "Choose the earlier prospectus edition and name the fee period or policy.",
+            conflict=True,
+        )
     catalog = catalogue(db)
     detected = catalog.programmes(text)
     selected = catalog.programmes(q.programme) if q.programme else set()
@@ -236,9 +254,26 @@ def resolve(q, db):
             "Do you want a general rule or the rule for a particular programme? Edit your question to choose one."
         )
     if not kind:
+        fields = [k for k, pattern in b.TOPICS.items() if policy.match(pattern, text)]
+        if len(fields) > 1 and policy.match(r"\b(?:and|vs|versus|compare)\b", text):
+            return conflict(
+                "Please select one field at a time so each claim can be checked against its own source."
+            )
         field = policy.topic(text)
+        if policy.match(
+            r"\b(?:usd|euros?|dollars?|monthly|hourly|working days?)\b", text
+        ):
+            return conflict(
+                "That unit cannot be verified from the published amounts or durations. Please select a documented fee period in INR or a duration in years."
+            )
+        if any(
+            y not in {e[:4] for e in EDITIONS} for y in re.findall(r"\b20\d{2}\b", text)
+        ):
+            return conflict(
+                "That year is outside the three supplied prospectuses. Choose an available edition."
+            )
         detail = getattr(q, "detail", None)
-        fee = policy.match(r"\bfees?\b|tuition|cost", text)
+        fee = policy.match(r"\bfees?\b|tuition|cost|how much (?:is|does)", text)
         exam = bool(EXAM.search(text))
         missing = []
         choices = []
@@ -256,7 +291,7 @@ def resolve(q, db):
                 or policy.match("duration|how long", text)
                 or fee
                 and not exam
-                and not policy.match("refund|registration", text)
+                and not policy.match("refund|registration|per credit|course.wise", text)
             ):
                 missing.append("programme")
             if policy.match("refund", text):
@@ -270,7 +305,11 @@ def resolve(q, db):
                     "practical examination",
                     "project evaluation",
                 ]
-            elif fee and field not in b.FEES and not policy.match("registration", text):
+            elif (
+                fee
+                and field not in b.FEES
+                and not policy.match("registration|course.wise", text)
+            ):
                 choices = ["annual", "semester", "total"]
             elif policy.match("duration", text) and field not in ("minimum", "maximum"):
                 choices = ["minimum", "maximum"]
@@ -456,7 +495,14 @@ def supported_result(out, found, d):
     if len(out["refs"]) != 1 or out["refs"][0] not in found:
         return False
     source = found[out["refs"][0]]
-    text = out["answer"]
+    text = re.sub(r"(?i)\bfull attendance\b", "100% attendance", out["answer"])
+    text = re.sub(r"(?i)\bone hundred\b", "100", text)
+    if re.search(
+        r"\b(?:more than|greater than|after|before|only if|except|unless)\b|[<>]",
+        text,
+        re.I,
+    ):
+        return False
     if re.search(r"\b(?:page|p\.|E)\s*\d+\b|https?://", text, re.I):
         return False
     if re.search(
@@ -472,6 +518,11 @@ def supported_result(out, found, d):
             return False
     except ValueError:
         return False
+    if d.programme and any(
+        code != d.programme and code not in {"TEE", "IGNOU", "LSC"}
+        for code in re.findall(r"\b[A-Z][A-Z_0-9]{2,}\b", text)
+    ):
+        return False
     covered = set()
     for c in out["claims"]:
         quote = flat(c["quote"])
@@ -483,11 +534,22 @@ def supported_result(out, found, d):
             or quote.casefold() not in source.excerpt.casefold()
         ):
             return False
+        if d.component != "both" and component_of(c["unit"] + " " + c["value"]) not in (
+            None,
+            d.component,
+        ):
+            return False
+        if re.search(
+            r"marks|assessment|optional|at most|not required",
+            c["unit"] + " " + c["value"],
+            re.I,
+        ):
+            return False
         figures = set(b.digits(c["value"]))
         if not figures.issubset(NUMBER.findall(quote)):
             return False
         if source.values and not re.search(
-            r"%|per\s*cent", c["unit"] + " " + c["value"], re.I
+            r"%|per\s*cent", c["unit"] + " " + b.norm(c["value"]), re.I
         ):
             return False
         covered.update(figures)
@@ -514,6 +576,18 @@ def supported_result(out, found, d):
     # Associate each number with its own component, even when two values are present.
     parts = re.split(r"[;\n]|(?<=[%.])\s*,|\band\b|(?<=%)\.\s+", text, flags=re.I)
     paired = {component_of(part): m[1] for part in parts if (m := NUMBER.search(part))}
+    if (
+        d.kind == "threshold"
+        and len(source.values) == 1
+        and d.component in source.values
+    ):
+        # Ellipsis is safe only when the question supplies the sole class type.
+        if re.fullmatch(
+            r"\s*\d+(?:\.\d+)?\s*(?:%|per\s*cent)(?:\s+(?:attendance|compulsory|required))?[.!]?\s*",
+            text,
+            re.I,
+        ):
+            return True
     return paired == source.values
 
 
@@ -534,7 +608,14 @@ def content_support(out, inc, d):
     """Run B over the same text as the model, normalizing percentage notation."""
 
     def percent(text):
-        return NUMBER.sub(r"\1%", text)
+        return NUMBER.sub(
+            r"\1%",
+            re.sub(
+                "(?i)one hundred",
+                "100",
+                re.sub("(?i)full attendance", "100% attendance", text),
+            ),
+        )
 
     rows = b.project(inc)
     for r in rows.values():
@@ -652,7 +733,7 @@ def respond(engine, q, d, mode, save=True, scored=False, preview_only=False):
     gen = perf_counter()
     context = {k: with_heading(r, catalog.locations) for k, r in inc.items()}
     feedback = ""
-    for attempt in range(2 if B else 1):
+    for attempt in range(2):
         req = model.request(
             scoped,
             d.edition,
@@ -667,13 +748,18 @@ def respond(engine, q, d, mode, save=True, scored=False, preview_only=False):
         if supported_result(out, found, d) and not (
             B and content_support(out, context, d)
         ):
-            if out["status"] != "answered" and not out.get("error"):
+            if out["status"] not in ("answered", "conflict") and not out.get("error"):
                 return finish(
                     out["status"], "No supported attendance answer was returned."
                 )
             return finish(**out)
-        t["reasons"].append("Citation or attendance condition could not be verified.")
-        t["retries"] = int(B)
+        reason = (
+            content_support(out, context, d)
+            if B and supported_result(out, found, d)
+            else "Attendance percentage, component or condition lacks a matching direct citation"
+        )
+        t["reasons"].append(reason)
+        t["retries"] = 1
         feedback = "Check the requested class types and preserve all conditions. Cite only direct evidence."
     return finish(
         "insufficient_evidence",
@@ -701,22 +787,54 @@ def check_replay(t, result, db):
         component=t["component"],
         kind=t["attendance_kind"],
     )
-    for key in ("repeat", "without"):
+    for key in ("original", "repeat", "without"):
         if key not in result:
             continue
         if result[key]["status"] != "answered":
-            if not result[key].get("error"):
+            if result[key]["status"] == "conflict":
+                # Check both quoted quantities, independent of the neutral UI summary.
+                sides = {
+                    ref: db.by_id[row_id]
+                    for ref, row_id in t["included"].items()
+                    if key != "without" or ref != result["slot"]
+                }
+                scoped = evidence(sides, d, catalogue(db).locations)
+                if any(
+                    not c["quote"].strip()
+                    or not c["refs"]
+                    or any(
+                        ref not in scoped
+                        or not policy.literal(scoped[ref].excerpt, c["quote"])
+                        or set(b.digits(c["value"])) != set(scoped[ref].values.values())
+                        for ref in c["refs"]
+                    )
+                    for c in result[key]["claims"]
+                ):
+                    result.update(
+                        verdict="Inconclusive",
+                        classification="Inconclusive",
+                        reason="A conflicting value lacks direct support for this class.",
+                        normalized=[],
+                        wording=[],
+                    )
+            if not result[key].get("error") and result[key]["status"] != "conflict":
                 result[key].update(
                     answer="No supported attendance answer was returned.", refs=[]
                 )
+            continue
+        if key == "original":
             continue
         inc = {
             k: db.by_id[v]
             for k, v in t["included"].items()
             if key != "without" or k != result["slot"]
         }
-        if not supported_result(
-            result[key], evidence(inc, d, catalogue(db).locations), d
+        loc = catalogue(db).locations
+        if not supported_result(result[key], evidence(inc, d, loc), d) or (
+            t["checks"]["B"]
+            and content_support(
+                result[key], {k: with_heading(r, loc) for k, r in inc.items()}, d
+            )
         ):
             result[key] = dict(
                 status="insufficient_evidence",
@@ -725,6 +843,7 @@ def check_replay(t, result, db):
             )
             result.update(
                 verdict="Inconclusive",
+                classification="Inconclusive",
                 reason="A replay answer lacked direct attendance support.",
                 wording=[],
                 normalized=[],

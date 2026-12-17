@@ -5,8 +5,9 @@ from functools import lru_cache
 import numpy as np
 from tokenizers import Tokenizer
 
+from . import applicability as b
 from . import policy
-from .common import DATA, EDITIONS, IDX, REV, read, sha
+from .common import DATA, EDITIONS, IDX, REV, flat, read, sha
 
 PARAMS = {
     "k": 25,
@@ -18,7 +19,8 @@ PARAMS = {
     "limit": 256,
     "metric": "exact inner product",
     "session": "requested or stated session or unknown",
-    "query": "hybrid-v2",
+    "query": "hybrid-v2.2",
+    "phrase_bonus": 0.19,
     "lexical": 0.24,
     "clause_bonus": 0.62,
     "near_duplicate": 0.93,
@@ -61,6 +63,12 @@ def embed(texts):
 
 def scope(q, selected=None):
     found = set()
+    for hit in re.finditer(r"\b(20\d\d)[/-](01|07)\b|\b(01|07)/(20\d\d)\b", q):
+        year, month = hit[1] or hit[4], hit[2] or hit[3]
+        session = year + "-" + month
+        if session not in EDITIONS:
+            raise ValueError("Session unavailable")
+        found.add(session)
     for edition, name in EDITIONS.items():
         month, year = name.split()
         if (
@@ -149,6 +157,15 @@ class Search:
             }
 
         tokens = terms(query)
+        # Boost exact multiword phrases for open prose questions only.
+        phrases = []
+        if not code and not field:
+            words = re.findall(r"[a-z]+", query.lower())
+            phrases = [
+                " ".join(words[i : i + 3])
+                for i in range(len(words) - 2)
+                if len(set(words[i : i + 3]) & tokens) >= 2
+            ]
         ranked = []
         for r, v in zip(self.rows, scores):
             if edition and (r["edition"] or r.get("claimed_edition")) not in (
@@ -161,6 +178,11 @@ class Search:
                 bonus = PARAMS["code_bonus"]
             elif mention and mention.search(r["text"]):
                 bonus = PARAMS["mention_bonus"]
+            if phrases:
+                passage = flat(r["raw"]).lower()
+                bonus += PARAMS["phrase_bonus"] * min(
+                    2, sum(s in passage for s in phrases)
+                )
             coverage = len(tokens & terms(r["text"])) / max(len(tokens), 1)
             if field in policy.POLICIES and policy.extract(r["raw"], field):
                 bonus += PARAMS["clause_bonus"]
@@ -178,6 +200,17 @@ class Search:
                 key == other
                 and words
                 and len(words & bag) / len(words | bag) > PARAMS["near_duplicate"]
+                and b.polarity(item["raw"]) == b.polarity(r["raw"])
+                and b.operator(item["raw"]) == b.operator(r["raw"])
+                and re.findall(
+                    r"\b(?:before|after|except|unless|only|optional|mandatory|annual|total|theory|practical|minimum|maximum|twice|once|semester)\b",
+                    item["raw"].lower(),
+                )
+                == re.findall(
+                    r"\b(?:before|after|except|unless|only|optional|mandatory|annual|total|theory|practical|minimum|maximum|twice|once|semester)\b",
+                    r["raw"].lower(),
+                )
+                and b.digits(item["raw"]) == b.digits(r["raw"])
                 and re.findall(r"\d+", r["raw"]) == re.findall(r"\d+", item["raw"])
                 for other, bag, item in kept
             ):
