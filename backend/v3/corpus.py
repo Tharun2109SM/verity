@@ -9,7 +9,7 @@ import pymupdf as pdf
 from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PublicKey
 
 from .. import storage
-from ..common import DATA, HOSTED, REV, ROOT, enc, flat, read, save, sha
+from ..common import DATA, HOSTED, REV, ROOT, enc, flat, read, sha
 from ..search import embed
 from .vision import LOCK
 
@@ -29,16 +29,7 @@ def file(name):
 def encoder_ready():
     for name, digest in read(ROOT / "backend/assets.json").items():
         if name.startswith("model/"):
-            p = DATA / name
-            if p.is_file() and sha(p.read_bytes()) == digest:
-                continue
-            if not HOSTED:
-                raise ValueError("Invalid encoder")
-            # A warm worker can outlive an incomplete Blob upload.
-            content = storage.get("assets/" + digest)
-            if content is None or sha(content) != digest:
-                raise ValueError("Invalid encoder")
-            save(p, content)
+            storage.ensure_asset(name, digest)
 
 
 def passage(doc, n, text, boxes, clause="", heading="", fmt="", ordinal=0):

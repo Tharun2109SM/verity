@@ -2,6 +2,7 @@
 
 import hmac
 import json
+import logging
 import os
 import re
 import threading
@@ -136,6 +137,33 @@ _ready = False
 _lock = threading.Lock()
 
 
+def ensure_asset(name, digest):
+    """Reuse only verified files, including those cached by the other lab."""
+    p = DATA / name
+    if p.is_file() and sha(p.read_bytes()) == digest:
+        return
+    if not HOSTED:
+        raise ValueError("Asset hash mismatch")
+    for attempt in range(3):
+        try:
+            content = get("assets/" + digest)
+            if content is None or sha(content) != digest:
+                raise ValueError("Asset hash mismatch")
+            save(p, content)
+            p.chmod(0o400)
+            return
+        except Exception as exc:
+            logging.warning(
+                "Asset %s: %s errno=%s",
+                name,
+                type(exc).__name__,
+                getattr(exc, "errno", None),
+            )
+            if attempt == 2 or isinstance(exc, ValueError):
+                raise
+            time.sleep(0.25 * (attempt + 1))
+
+
 def hydrate():
     global _ready
     with _lock:
@@ -148,13 +176,7 @@ def hydrate():
 
         def check(item):
             name, digest = item
-            p = DATA / name
-            content = get("assets/" + digest) if HOSTED else p.read_bytes()
-            if content is None or sha(content) != digest:
-                raise ValueError("Asset hash mismatch")
-            if HOSTED:
-                save(p, content)
-                p.chmod(0o400)
+            ensure_asset(name, digest)
 
         with ThreadPoolExecutor(4) as pool:
             list(pool.map(check, pinned.items()))
