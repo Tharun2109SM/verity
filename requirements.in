@@ -1,0 +1,11 @@
+openai==3.72.0
+vercel-blob==0.6.5
+numpy==2.3.5
+fastapi==0.124.4
+httpx==0.28.1
+cryptography==46.0.3
+pymupdf==1.26.6
+pydantic==2.12.5
+onnxruntime==1.24.4
+tokenizers==0.22.2
+uvicorn==0.38.0

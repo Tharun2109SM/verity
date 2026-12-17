@@ -1,0 +1,46 @@
+{
+  "purpose": "Expected input copies for reproducible ingestion. This inventory is unsigned and does not establish publisher authenticity.",
+  "documents": [
+    {
+      "id": "ignou-2025-01",
+      "edition": "2025-01",
+      "filename": "Common-Prospectus-English(January2025).pdf",
+      "physical_pages": 427,
+      "sha256": "854b0e8090c96e56b93fdd2c8dc7cfeabb8af9bdd5a0f0157e74bbc9bdcdd8a9",
+      "source_type": "user-supplied PDF",
+      "publisher": "IGNOU",
+      "edition_basis": "Rendered cover, PDF page 1",
+      "publisher_retrieval_date": null,
+      "inspection_date": "2026-12-17",
+      "warnings": []
+    },
+    {
+      "id": "ignou-2025-07",
+      "edition": "2025-07",
+      "filename": "Common-Prospectus.pdf",
+      "physical_pages": 453,
+      "sha256": "1e088ff83ae4d302718a96abd0e62c1b622c714a690fca9f58f4ad36d567d4c9",
+      "source_type": "user-supplied PDF",
+      "publisher": "IGNOU",
+      "edition_basis": "Rendered cover, PDF page 1",
+      "publisher_retrieval_date": null,
+      "inspection_date": "2026-12-17",
+      "warnings": []
+    },
+    {
+      "id": "ignou-2026-01",
+      "edition": "2026-01",
+      "filename": "Common-Prospectus-January-2026.pdf",
+      "physical_pages": 449,
+      "sha256": "05570e93370a17cafb5a93176d34260d6141faa5e07a98235f7c2aa33dcdf5ea",
+      "source_type": "user-supplied PDF",
+      "publisher": "IGNOU",
+      "edition_basis": "Rendered cover, PDF page 1",
+      "publisher_retrieval_date": null,
+      "inspection_date": "2026-12-17",
+      "warnings": [
+        "Cover and PDF title identify January 2026. Running footer on physical page 29 reads July 2025. Preserve both."
+      ]
+    }
+  ]
+}

@@ -1,0 +1,144 @@
+import io
+import re
+from functools import lru_cache
+
+import numpy as np
+from tokenizers import Tokenizer
+
+from .common import DATA, EDITIONS, IDX, REV, read, sha
+
+PARAMS = {
+    "k": 25,
+    "included": 5,
+    "code_bonus": 0.46,
+    "mention_bonus": 0.08,
+    "encoder": REV,
+    "pooling": "attention-mask mean, L2",
+    "limit": 256,
+    "metric": "exact inner product",
+    "session": "requested or unknown",
+    "query": "remove edition preamble v1",
+}
+
+
+@lru_cache
+def encoder():
+    import onnxruntime as ort
+
+    t = Tokenizer.from_file(str(DATA / "model/tokenizer.json"))
+    t.enable_padding()
+    t.enable_truncation(max_length=PARAMS["limit"])
+    opt = ort.SessionOptions()
+    opt.intra_op_num_threads = 3
+    opt.inter_op_num_threads = 1
+    return t, ort.InferenceSession(
+        str(DATA / "model/model.onnx"),
+        sess_options=opt,
+        providers=["CPUExecutionProvider"],
+    )
+
+
+def embed(texts):
+    t, net = encoder()
+    tokens = t.encode_batch(texts)
+    inputs = {
+        key: np.array([getattr(x, attr) for x in tokens], dtype=np.int64)
+        for key, attr in zip(
+            ["input_ids", "attention_mask", "token_type_ids"],
+            ["ids", "attention_mask", "type_ids"],
+        )
+    }
+    hidden = net.run(None, inputs)[0]
+    masked = (hidden * inputs["attention_mask"][:, :, None].astype("float32")).sum(
+        axis=1
+    )
+    return masked / np.linalg.norm(masked, axis=1, keepdims=True)
+
+
+def scope(q, selected=None):
+    found = set()
+    for edition, name in EDITIONS.items():
+        month, year = name.split()
+        if (
+            re.search(rf"\b{month[:3]}(?:{month[3:]})?[\s.,/-]*{year}\b", q, re.I)
+            or edition in q
+        ):
+            found.add(edition)
+    if selected:
+        found.add(selected)
+    if len(found) > 1:
+        raise ValueError(
+            "Different editions specified. Select one edition or clear the selector."
+        )
+    for date in re.finditer(r"(?i)\b(jan(?:uary)?|jul(?:y)?)[\s.,/-]*(20\d\d)\b", q):
+        month = "01" if date[1].lower().startswith("jan") else "07"
+        if date[2] + "-" + month not in EDITIONS:
+            raise ValueError("Edition outside the three supplied copies.")
+    return next(iter(found), None)
+
+
+class Search:
+    def __init__(self, name, clean=None):
+        if name == "mixed":
+            clean = clean or Search("clean")
+        base = "additional" if name == "mixed" else "clean"
+        meta = read(IDX / (base + ".meta"))
+        rows = read(IDX / (base + ".json"))
+        data = (IDX / (base + ".npy")).read_bytes()
+        if (
+            meta["rev"] != REV
+            or sha(data) != meta["vectors"]
+            or sha(rows) != meta["records"]
+        ):
+            raise ValueError("Index checksum mismatch")
+        self.snapshot = meta["snapshot"]
+        self.matrix = np.load(io.BytesIO(data), allow_pickle=False)
+        self.version = sha(meta)
+        self.rows = rows
+        if clean:
+            self.matrix = np.concatenate((clean.matrix, self.matrix))
+            self.rows = clean.rows + rows
+            self.version = sha([clean.version, self.version])
+            if len(rows) != 20 or clean.snapshot != self.snapshot:
+                raise ValueError("Mixed index mismatch")
+        self.codes = {r["code"] for r in self.rows if r.get("code")}
+        self.by_id = {r["id"]: r for r in self.rows}
+        if len(self.by_id) != len(self.rows) or self.matrix.shape != (
+            len(self.rows),
+            384,
+        ):
+            raise ValueError("Index shape or duplicate ID")
+
+    def parse(self, q):
+        explicit = re.findall(r"\(([A-Z0-9_]+)\)", q.upper())
+        return next((w for w in explicit if w in self.codes), None) or next(
+            (
+                w
+                for w in re.findall(r"[A-Z0-9_]+", q.upper())
+                if w in self.codes and len(w) >= 3
+            ),
+            None,
+        )
+
+    def pool(self, q, edition):
+        code = self.parse(q)
+        mention = re.compile(r"\b" + re.escape(code) + r"\b", re.I) if code else None
+        query = (
+            re.sub(r"(?i)^according to the \w+ 20\d\d IGNOU prospectus,\s*", "", q) or q
+        )
+        scores = self.matrix @ embed([query])[0]
+        ranked = []
+        for r, v in zip(self.rows, scores):
+            if edition and r["edition"] not in (edition, None):
+                continue
+            bonus = 0
+            if code and code == r.get("code"):
+                bonus = PARAMS["code_bonus"]
+            elif mention and mention.search(r["text"]):
+                bonus = PARAMS["mention_bonus"]
+            ranked.append((float(v) + bonus, r))
+        ranked.sort(key=lambda x: -x[0])
+        return [
+            dict(r, rank=i + 1, score=round(v, 6))
+            for i, (v, r) in enumerate(ranked[: PARAMS["k"]])
+        ]

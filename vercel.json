@@ -1,0 +1,8 @@
+{
+  "$schema":"https://openapi.vercel.sh/vercel.json",
+  "services":{
+    "web":{"root":"frontend/","framework":"nextjs","bindings":[{"type":"service","service":"api","env":"BACKEND_URL","format":"url"}]},
+    "api":{"root":"service/","framework":"fastapi","entrypoint":"main:app","functions":{"**/*.py":{"maxDuration":240}}}
+  },
+  "rewrites":[{"source":"/(.*)","destination":{"service":"web"}}]
+}

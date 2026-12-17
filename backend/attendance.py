@@ -1,0 +1,630 @@
+"""Interactive attendance resolution and evidence checks. No scored queries use this module."""
+
+import re
+from dataclasses import dataclass, replace
+from functools import lru_cache
+from time import perf_counter
+from uuid import uuid4
+
+from . import applicability as b
+from . import model
+from .common import EDITIONS, fixture, flat, now
+from .display import intervention
+from .engine import MODES, cited, elapsed, select, store
+from .search import PARAMS, embed, scope
+
+ATTENDANCE = re.compile(
+    r"\b(?:attendance|attendace|attendence|attendanse|atendance|attandance)\b", re.I
+)
+PERCENTAGE = re.compile(r"\b(?:perecentage|precentage|percenatge|percantage)\b", re.I)
+THRESHOLD = re.compile(
+    r"%|\b(?:min(?:imum)?|percent(?:age)?|per\s+cent|how\s+(?:much|many)|at\s+least|needed|required|requirements?|threshold|mandatory|compulsory)\b",
+    re.I,
+)
+PRACTICAL = re.compile(r"\bpracticals?\b", re.I)
+THEORY = re.compile(r"\b(?:theory|theoretical)\b", re.I)
+EXAM = re.compile(r"\b(?:exam(?:ination)?s?|tee)\b", re.I)
+ELIGIBLE = re.compile(r"\b(?:eligib\w+|qualify|sit for|appear for)\b", re.I)
+NUMBER = re.compile(r"(\d+(?:\.\d+)?)\s*(?:%|per\s*cent\b)", re.I)
+SECTION = re.compile(r"^(\d+(?:\.\d+)+)\s+[A-Za-z]")
+FIELDS = {
+    "programme": "Which programme or course code do you mean?",
+    "edition": "Which prospectus edition are you using?",
+    "component": "Do you mean theory, practicals, or both?",
+}
+
+
+@dataclass(frozen=True)
+class Decision:
+    action: str
+    search_text: str
+    message: str = ""
+    programme: str | None = None
+    edition: str | None = None
+    component: str | None = None
+    kind: str = "threshold"
+    missing: tuple[str, ...] = ()
+    conflict: bool = False
+
+
+def intent(question):
+    text = PERCENTAGE.sub("percentage", ATTENDANCE.sub("attendance", question))
+    if PRACTICAL.search(text) and EXAM.search(text) and ELIGIBLE.search(text):
+        return text, "eligibility"
+    if not ATTENDANCE.search(question) or re.search(
+        r"\battendance register\b", text, re.I
+    ):
+        return question, None
+    if (
+        PRACTICAL.search(text)
+        and re.search(r"\b(?:compulsory|mandatory|required)\b", text, re.I)
+        and not re.search(
+            r"%|percent|minimum|how much|how many|per cent|threshold", text, re.I
+        )
+    ):
+        return text, "compulsory"
+    if (
+        THRESHOLD.search(text)
+        or THEORY.search(text)
+        or PRACTICAL.search(text)
+        or re.search(r"\bboth\b", text, re.I)
+    ):
+        return text, "threshold"
+    return question, None
+
+
+def component_of(text):
+    theory = bool(THEORY.search(text))
+    practical = bool(PRACTICAL.search(text))
+    if theory and practical or re.search(r"\bboth\b", text, re.I):
+        return "both"
+    return "theory" if theory else "practical" if practical else None
+
+
+def preflight(question, *, programme=None, edition=None, component=None):
+    query, kind = intent(question)
+    if not kind:
+        return Decision("pass", question)
+    programme = (programme or "").strip() or None
+    component = component_of(component or "") or component_of(query)
+    general = (
+        kind == "compulsory"
+        and not programme
+        and component == "practical"
+        and bool(
+            re.search(
+                r"\b(?:in general|generally|all programmes|general rule)\b", query, re.I
+            )
+        )
+    )
+    missing = []
+    if not programme and not general:
+        missing.append("programme")
+    if not (edition or "").strip():
+        missing.append("edition")
+    if not component:
+        missing.append("component")
+    return Decision(
+        "clarify" if missing else "retrieve",
+        query,
+        " ".join(FIELDS[k] for k in missing),
+        programme,
+        edition,
+        component,
+        kind,
+        tuple(missing),
+    )
+
+
+def words(text):
+    return " " + " ".join(re.findall(r"[a-z0-9]+", text.lower())) + " "
+
+
+@dataclass(frozen=True)
+class Location:
+    code: str | None
+    heading: str
+    start: int
+
+
+class Catalogue:
+    """Track actual section boundaries in extraction order, including wrapped titles."""
+
+    def __init__(self, db):
+        self.codes = {c for c in db.codes if re.fullmatch("[A-Z0-9_]{2,}", c)}
+        self.names = {}
+        self.locations = {}
+        self.lexical = []
+        for row in db.rows:
+            if row.get("fields") and row["code"] in self.codes:
+                self.alias(row["fields"]["name"], row["code"])
+        active = None
+        previous = None
+        for i, row in enumerate(db.rows):
+            if row.get("fields"):
+                continue
+            if re.search(r"\battendance\b|practical sessions", flat(row["raw"]), re.I):
+                self.lexical.append((i, row))
+            if row["doc"] != previous:
+                active = None
+            previous = row["doc"]
+            raw = flat(row["raw"])
+            match = SECTION.match(raw)
+            if match:
+                # A heading may wrap before the parenthesized code. Never inherit a
+                # programme past another section even if the index title is stale.
+                title = re.split(r"\bSchool of\b", raw[:200], maxsplit=1)[0]
+                code = next(
+                    (
+                        m
+                        for m in re.finditer(r"\(([A-Z0-9_]+)\)", title)
+                        if m[1] in self.codes
+                    ),
+                    None,
+                )
+                if code:
+                    self.alias(title[match.end(1) : code.start()], code[1])
+                active = Location(
+                    code[1] if code else None,
+                    title[: code.end()] if code else row["section"],
+                    row["page"],
+                )
+            if active:
+                self.locations[row["id"]] = active
+
+    def alias(self, name, code):
+        for item in (name, re.sub(r"\s*\([^()]*\)\s*$", "", name)):
+            key = words(item)
+            if len(key.strip()) >= 5 and len(key.split()) >= 2:
+                self.names.setdefault(key, set()).add(code)
+
+    def programmes(self, text):
+        codes = set(re.findall(r"\b[A-Z0-9_]+\b", text.upper())) & self.codes
+        normalized = words(text)
+        matches = [k for k in self.names if k in normalized]
+        for key in matches:
+            if any(key != longer and key in longer for longer in matches):
+                continue
+            if not codes.intersection(self.names[key]):
+                codes.update(self.names[key])
+        return codes
+
+
+@lru_cache(maxsize=2)
+def catalogue(db):
+    return Catalogue(db)
+
+
+def resolve(q, db):
+    text, kind = intent(q.question)
+    if not kind:
+        return Decision("pass", q.question)
+    catalog = catalogue(db)
+    detected = catalog.programmes(text)
+    selected = catalog.programmes(q.programme) if q.programme else set()
+    choices = selected | detected
+    code = next(iter(choices)) if len(choices) == 1 else None
+    component = component_of(text)
+    chosen = component_of(q.component or "")
+
+    def conflict(msg):
+        return Decision("clarify", text, msg, conflict=True)
+
+    try:
+        edition = scope(text, q.edition)
+        if any(date not in EDITIONS for date in re.findall(r"\b20\d\d-\d{2}\b", text)):
+            raise ValueError("Edition unavailable")
+    except ValueError:
+        return conflict(
+            "Check the edition in the question and the edition selector. Choose one available session."
+        )
+    if len(choices) > 1:
+        return conflict(
+            "The programme choices differ. Use one programme name or code in the question and selection."
+        )
+    if component and chosen and component != chosen:
+        return conflict(
+            "The class types differ. Choose the same class type in the question and selection."
+        )
+    if code and re.search(r"\bin general\b", text, re.I):
+        return conflict(
+            "Do you want a general rule or the rule for a particular programme? Edit your question to choose one."
+        )
+    decision = preflight(
+        q.question, programme=code, edition=edition, component=chosen or component
+    )
+    if q.programme and not selected:
+        return replace(
+            decision,
+            action="clarify",
+            message="Enter a recognised programme name or code.",
+            missing=("programme",),
+        )
+    return decision
+
+
+def matches(row, location, d):
+    if row["edition"] and row["edition"] != d.edition:
+        return False
+    if location:
+        if d.programme:
+            return d.programme == location.code
+        return location.code is None and bool(
+            re.search(r"\bprogramme delivery\b", location.heading, re.I)
+        )
+    # Unverified passages remain candidates. Only an explicit scope can support a specific question.
+    return bool(
+        d.programme
+        and re.search(r"\b" + re.escape(d.programme) + r"\b", row["raw"], re.I)
+    )
+
+
+@dataclass(frozen=True)
+class Support:
+    excerpt: str
+    values: dict[str, str]
+
+
+def clause(raw, d):
+    """Require a single sentence directly supporting every requested component."""
+    wanted = {"theory", "practical"} if d.component == "both" else {d.component}
+    for sentence in re.split(r"(?<=[.!?])\s+", flat(raw)):
+        if re.search(
+            r"\b(?:marks?|pass(?:ing)?|assessment|weight(?:age)?|not|never|optional)\b",
+            sentence,
+            re.I,
+        ):
+            continue
+        if d.kind == "eligibility":
+            if not (
+                EXAM.search(sentence)
+                and ELIGIBLE.search(sentence)
+                and PRACTICAL.search(sentence)
+            ):
+                continue
+            hit = re.search(
+                r"(?:complete|attend)\s+(?:at least\s+)?(\d+(?:\.\d+)?)\s*(?:%|per\s*cent)\s+of (?:the )?(?:prescribed )?practical sessions",
+                sentence,
+                re.I,
+            )
+            if hit and wanted == {"practical"}:
+                return Support(sentence, {"practical": hit[1]})
+        elif d.kind == "compulsory":
+            if (
+                wanted == {"practical"}
+                and re.search(
+                    r"\battendance at practical sessions is (?:compulsory|mandatory)\b",
+                    sentence,
+                    re.I,
+                )
+                and not NUMBER.search(sentence)
+            ):
+                return Support(sentence, {})
+        elif not EXAM.search(sentence):
+            parts = re.split(
+                r"\s+(?:and|while|whereas)\s+(?=(?:theory|practicals?)\b)",
+                sentence,
+                flags=re.I,
+            )
+            values = {}
+            selected = []
+            for part in parts:
+                component = component_of(part)
+                if component not in wanted or len(NUMBER.findall(part)) != 1:
+                    continue
+                hit = re.search(
+                    r"\battendance\s*(?:(?:of|is|at least)\s+)?" + NUMBER.pattern,
+                    part,
+                    re.I,
+                )
+                if not hit:
+                    continue
+                if component in values:
+                    return None
+                values[component] = hit[1]
+                selected.append(part)
+            if values.keys() == wanted:
+                return Support(" and ".join(selected), values)
+    return None
+
+
+def evidence(inc, d, locations):
+    found = {}
+    for ref, row in inc.items():
+        if matches(row, locations.get(row["id"]), d) and (
+            support := clause(row["raw"], d)
+        ):
+            found[ref] = support
+    return found
+
+
+def ranked(db, d, catalog):
+    # Hybrid retrieval keeps the mode's own vector search and eligible sessions.
+    # Add lexical matches for clauses when the dense pool missed a section.
+    query = flat(f"{d.search_text} {d.programme or ''} {d.component}")
+    pool = db.pool(query, d.edition)
+    seen = {r["id"] for r in pool}
+    exact = []
+    vector = None
+    for i, r in catalog.lexical:
+        if r["edition"] not in (None, d.edition):
+            continue
+        if not matches(r, catalog.locations.get(r["id"]), d) or not clause(r["raw"], d):
+            continue
+        if r["id"] not in seen:
+            if vector is None:
+                vector = embed([query])[0]
+            score = float(db.matrix[i] @ vector)
+            if d.programme and re.search(
+                r"\b" + re.escape(d.programme) + r"\b", r["text"], re.I
+            ):
+                score += PARAMS["mention_bonus"]
+            exact.append(dict(r, score=round(score, 6)))
+        seen.add(r["id"])
+    combined = pool + exact
+    direct = evidence({r["id"]: r for r in combined}, d, catalog.locations)
+    ordered = sorted(combined, key=lambda r: r["id"] not in direct)
+    return [dict(r, rank=n + 1) for n, r in enumerate(ordered[: PARAMS["k"]])]
+
+
+def supported_result(out, found, d):
+    """A valid local ID alone does not establish that the requested quantity was cited."""
+    if out["status"] != "answered":
+        return True
+    if len(out["refs"]) != 1 or out["refs"][0] not in found:
+        return False
+    source = found[out["refs"][0]]
+    text = out["answer"]
+    if re.search(
+        r"\b(?:not|never|optional|pass(?:ing)?|marks?|assessment|weightage|maximum|at most|less than|below)\b",
+        text,
+        re.I,
+    ):
+        return False
+    if not out["claims"]:
+        return False
+    try:
+        if scope(text, d.edition) != d.edition:
+            return False
+    except ValueError:
+        return False
+    covered = set()
+    for c in out["claims"]:
+        quote = flat(c["quote"])
+        if (
+            c["code"]
+            and c["code"].upper() != d.programme
+            or set(c["refs"]) != set(out["refs"])
+            or not quote
+            or quote.casefold() not in source.excerpt.casefold()
+        ):
+            return False
+        figures = set(b.digits(c["value"]))
+        if not figures.issubset(NUMBER.findall(quote)):
+            return False
+        if source.values and not re.search(
+            r"%|per\s*cent", c["unit"] + " " + c["value"], re.I
+        ):
+            return False
+        covered.update(figures)
+    if covered != set(source.values.values()):
+        return False
+    if d.kind == "compulsory":
+        return not re.search(r"\d|percent|%", text, re.I) and bool(
+            PRACTICAL.search(text)
+            and re.search(r"compulsory|mandatory|required", text, re.I)
+        )
+    if sorted(NUMBER.findall(text)) != sorted(source.values.values()):
+        return False
+    if d.kind == "eligibility":
+        return bool(
+            EXAM.search(text)
+            and ELIGIBLE.search(text)
+            and PRACTICAL.search(text)
+            and re.search(r"\bsessions?\b", text, re.I)
+            and re.search(r"at least|minimum|no less than", text, re.I)
+            and re.search(r"prescribed|for (?:the|that|each) course", text, re.I)
+        )
+    if EXAM.search(text) or not set(b.digits(text)) <= covered | {d.edition[:4]}:
+        return False
+    # Associate each number with its own component, even when two values are present.
+    parts = re.split(r"[;\n]|(?<=[%.])\s*,|\band\b|(?<=%)\.\s+", text, flags=re.I)
+    paired = {component_of(part): m[1] for part in parts if (m := NUMBER.search(part))}
+    return paired == source.values
+
+
+def with_heading(row, locations):
+    """Project the extracted section title into model context without editing the record."""
+    location = locations.get(row["id"])
+    if (
+        not location
+        or not location.code
+        or flat(row["raw"]).startswith(location.heading)
+    ):
+        return row
+    return dict(row, raw=location.heading + "\n" + row["raw"])
+
+
+def content_support(out, inc, d):
+    """Run B over the same text as the model, normalizing percentage notation."""
+
+    def percent(text):
+        return NUMBER.sub(r"\1%", text)
+
+    rows = b.project(inc)
+    for r in rows.values():
+        r["raw"] = percent(r["raw"])
+    normalized = dict(
+        out,
+        answer=percent(out["answer"]),
+        claims=[
+            dict(c, value=percent(c["value"]), quote=percent(c["quote"]))
+            for c in out["claims"]
+        ],
+    )
+    return b.support(normalized, rows, d.search_text, d.programme, d.edition)
+
+
+def respond(engine, q, d, mode):
+    """Attendance-only interactive comparison. The frozen benchmark uses Engine.query."""
+    start = perf_counter()
+    name, A, B = MODES[mode]
+    db = engine.index[name]
+    if name == "mixed":
+        fixture()
+    catalog = catalogue(db)
+    pool = ranked(db, d, catalog)
+    timing = {"retrieval_ms": elapsed(start)}
+    checks = perf_counter()
+    inc, excluded, refills = select(
+        pool, engine.trust if A else None, B, d.programme, d.edition
+    )
+    found = evidence(inc, d, catalog.locations)
+    timing["checks_ms"] = elapsed(checks)
+    original = q.question
+    scoped = flat(
+        f"{d.search_text} — {d.programme or 'general rule'}, "
+        + ("theory and practicals" if d.component == "both" else d.component)
+    )
+    t = dict(
+        trace_id=uuid4().hex,
+        timestamp=now(),
+        mode=mode,
+        question=original,
+        selected=q.edition,
+        edition=d.edition,
+        settings=engine.config,
+        snapshot=db.snapshot,
+        index=db.version,
+        parameters=dict(PARAMS, interactive="attendance-v1"),
+        checks=dict(A=A, B=B),
+        timing=timing,
+        claims=[],
+        citations=[],
+        refs=[],
+        candidates=pool,
+        included={k: r["id"] for k, r in inc.items()},
+        refills=refills,
+        excluded=excluded,
+        reasons=[],
+        calls=[],
+        retries=0,
+        error=None,
+        preview=not model.enabled(name == "mixed"),
+        scored=False,
+        programme=d.programme,
+        topic="attendance",
+        component=d.component,
+        attendance_kind=d.kind,
+        search_question=scoped,
+    )
+
+    def finish(status, answer, refs=None, **extra):
+        t.update(status=status, answer=answer, **extra)
+        if refs:
+            t.update(refs=refs, citations=cited(refs, inc))
+            location = catalog.locations.get(inc[refs[0]]["id"])
+            if location:
+                t.update(section_start=location.start, section_heading=location.heading)
+        timing["total_ms"] = elapsed(start)
+        t["intervention"] = intervention(t)
+        store(t)
+        return t
+
+    if A and engine.trust.error:
+        return finish("error", "", error=engine.trust.error)
+    if not found:
+        return finish(
+            "insufficient_evidence",
+            "I couldn’t verify the requested attendance rule for this scope.",
+        )
+    if len({tuple(sorted(s.values.items())) for s in found.values()}) > 1:
+        return finish(
+            "conflict",
+            "Applicable passages disagree. The attendance threshold is withheld.",
+            list(found),
+        )
+    if t["preview"]:
+        ref = next(iter(found))
+        return finish("excerpt", found[ref].excerpt, [ref])
+    gen = perf_counter()
+    context = {k: with_heading(r, catalog.locations) for k, r in inc.items()}
+    feedback = ""
+    for attempt in range(2 if B else 1):
+        req = model.request(
+            scoped,
+            d.edition,
+            context,
+            engine.config,
+            feedback,
+            d.programme,
+            "attendance",
+        )
+        out = model.generate(req, inc, t["calls"])
+        timing["generation_ms"] = elapsed(gen)
+        if supported_result(out, found, d) and not (
+            B and content_support(out, context, d)
+        ):
+            if out["status"] != "answered" and not out.get("error"):
+                return finish(
+                    out["status"], "No supported attendance answer was returned."
+                )
+            return finish(**out)
+        t["reasons"].append("Citation or attendance condition could not be verified.")
+        t["retries"] = int(B)
+        feedback = "Check the requested class types and preserve all conditions. Cite only direct evidence."
+    return finish(
+        "insufficient_evidence",
+        "The cited passage does not support the requested attendance answer.",
+    )
+
+
+def replay_input(t, db):
+    """Rebuild the exact projected context after API integrity checks on stored rows."""
+    locations = catalogue(db).locations
+    return dict(
+        t,
+        question=t["search_question"],
+        candidates=[with_heading(r, locations) for r in t["candidates"]],
+    )
+
+
+def check_replay(t, result, db):
+    """An omitted supporting clause cannot be replaced by pass marks in a replay."""
+    d = Decision(
+        "retrieve",
+        t["search_question"],
+        programme=t["programme"],
+        edition=t["edition"],
+        component=t["component"],
+        kind=t["attendance_kind"],
+    )
+    for key in ("repeat", "without"):
+        if key not in result:
+            continue
+        if result[key]["status"] != "answered":
+            if not result[key].get("error"):
+                result[key].update(
+                    answer="No supported attendance answer was returned.", refs=[]
+                )
+            continue
+        inc = {
+            k: db.by_id[v]
+            for k, v in t["included"].items()
+            if key != "without" or k != result["slot"]
+        }
+        if not supported_result(
+            result[key], evidence(inc, d, catalogue(db).locations), d
+        ):
+            result[key] = dict(
+                status="insufficient_evidence",
+                answer="Attendance evidence insufficient.",
+                refs=[],
+            )
+            result.update(
+                verdict="Inconclusive",
+                reason="A replay answer lacked direct attendance support.",
+                wording=[],
+                normalized=[],
+            )
+    return result
