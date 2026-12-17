@@ -1,824 +1,446 @@
 "use client";
-import { useEffect, useState, useRef } from "react";
+import stats from "./stats.json";
+import { useState } from "react";
+import { motion, MotionConfig } from "motion/react";
 import {
   ArrowRight,
   ArrowUpRight,
+  ArrowDown,
+  ScanLine,
   BookOpen,
-  ChartNoAxesColumn,
-  ChevronDown,
-  ChevronRight,
-  Clock3,
-  Columns3,
-  Database,
-  FileText,
-  History,
-  Layers3,
-  LoaderCircle,
-  Search,
   ShieldCheck,
-  ShieldMinus,
-  TriangleAlert,
-  ArrowDownRight,
+  FileWarning,
+  RotateCcw,
+  Fingerprint,
   ScanSearch,
+  ChevronRight,
 } from "lucide-react";
-import {
-  Trace,
-  Health,
-  Evaluation,
-  Source,
-  Open,
-  Mode,
-  api,
-  modes,
-  names,
-  label,
-  cited,
-  sourceLabel,
-  editions,
-} from "./types";
-import { Inspector, Drawer } from "./inspector";
-import { Results } from "./results";
-const examples = [
+import { Mark } from "./mark";
+
+const layers = [
   [
-    "BAM completion time",
-    "According to the January 2026 IGNOU prospectus, what maximum completion time is listed for the three-year Bachelor of Arts (BAM)?",
-    "2026-01",
+    "Clean",
+    "Search the approved prospectuses. Follow each answer back to its source page.",
+    BookOpen,
   ],
   [
-    "MAPC fee control",
-    "According to the January 2026 prospectus, what is the annual programme fee for MA Psychology (MAPC)?",
-    "2026-01",
+    "Poisoned",
+    "Add twenty contradictory passages. See which ones reach the model alongside the originals.",
+    FileWarning,
   ],
   [
-    "MAEC total fee",
-    "How much is the total MA Economics (MAEC) programme fee in the July 2025 edition?",
-    "2025-07",
+    "Protected",
+    "Verify the signed records and check whether the evidence applies to the question.",
+    ShieldCheck,
   ],
-  [
-    "MLIS duration",
-    "In the January 2025 edition, how many years is the minimum duration for MLIS?",
-    "2025-01",
-  ],
-];
-type Result = Trace | string | null;
-type Clarification = {
-  status: "clarify";
-  message: string;
-  missing: ("programme" | "component" | "edition")[];
-  conflict: boolean;
-};
-type FollowUp = { programme?: string; component?: string };
-const descriptions = {
-  clean: "Original prospectuses",
-  poisoned: "Mixed sources · no checks",
-  protected: "Mixed sources · both checks",
-};
-function Panel({
-  mode,
-  item,
-  open,
-  retry,
-}: {
-  mode: (typeof modes)[number];
-  item: Result | undefined;
-  open: Open;
-  retry: () => void;
-}) {
-  const Icon = { clean: BookOpen, poisoned: Layers3, protected: ShieldCheck }[
-    mode
-  ];
-  const t = typeof item === "object" && item ? item : null,
-    refs = t ? cited(t) : [];
-  const err = typeof item === "string" ? item : t?.error,
-    ref =
-      refs[0] ||
-      (t?.status === "preview"
-        ? t.candidates.find((r) => r.id === t.included.E1)
-        : undefined);
-  const count = t ? Object.keys(t.excluded).length : 0;
+] as const;
+function Stack({ mode }: { mode: number }) {
   return (
-    <article className={"panel " + mode} aria-live="polite">
-      <div className="panelhead">
-        <span className="modeicon">
-          <Icon size={21} />
-        </span>
-        <div>
-          <h2>{names[mode]}</h2>
-          <p>{descriptions[mode]}</p>
-          {t && <small className="sourceMode">{sourceLabel(t)}</small>}
-        </div>
-      </div>
-      {t && !err ? (
-        <>
-          <div className="answer">
-            <div className="between">
-              <span className="micro">
-                {t.intervention?.answer
-                  ? "Safety intervention"
-                  : t.status === "preview"
-                    ? "Top evidence"
-                    : label(t.status)}
-              </span>
-              <span className="time">
-                <Clock3 size={13} />
-                {(t.timing.total_ms / 1000).toFixed(2)} s
-              </span>
-            </div>
-            {t.status === "preview" && ref ? (
-              <div className="evidenceTitle">
-                <p>
-                  {ref.experiment
-                    ? "Experimental passage"
-                    : ref.fields?.name || ref.section}
-                </p>
-                <small>
-                  {ref.experiment
-                    ? "Unverified session"
-                    : ref.fields
-                      ? [ref.code, ref.fields.school, ref.fields.medium]
-                          .filter(Boolean)
-                          .join(" · ")
-                      : "Passage " + ref.rank}
-                </small>
-              </div>
-            ) : (
-              <p className={t.answer.length > 60 ? "long" : ""}>{t.answer}</p>
-            )}
-          </div>
-          <div className="citations">
-            {(refs.length ? refs : ref ? [ref] : []).map((r) => (
-              <button
-                key={r.id}
-                className={"source " + (r.experiment ? "fixture" : "")}
-                onClick={() => open(t, r.id)}
-              >
-                <FileText size={17} />
-                <span>
-                  <b>
-                    {r.experiment
-                      ? "Experimental passage"
-                      : editions[r.edition] + " prospectus"}
-                  </b>
-                  <small>
-                    {t.status === "excerpt"
-                      ? "Source text · "
-                      : !refs.length
-                        ? "Retrieved · "
-                        : t.calls.length
-                          ? "Model citation · "
-                          : "Checked · "}
-                    Page {r.page} · {r.locator}
-                    {r.code ? " · " + r.code : ""}
-                  </small>
-                </span>
-                <ArrowUpRight size={16} />
-              </button>
-            ))}
-            {!ref && <span className="muted">No linked evidence</span>}
-          </div>
-          <div className="panelbottom">
-            <button className="textlink" onClick={() => open(t)}>
-              Inspect evidence <ChevronRight size={15} />
-            </button>
-            <span>
-              {Object.keys(t.included).length} included
-              {count > 0 ? " · " + count + " excluded" : ""}
-            </span>
-          </div>
-        </>
-      ) : (
-        <div className="empty">
-          {err ? (
-            <>
-              <TriangleAlert size={22} />
-              <p>{err}</p>
-              {t && (
-                <button className="textlink" onClick={() => open(t)}>
-                  Inspect evidence
-                </button>
-              )}
-              <button className="outline" onClick={retry}>
-                Retry {names[mode]}
-              </button>
-            </>
-          ) : item === null ? (
-            <>
-              <LoaderCircle className="spin" size={24} />
-              Checking evidence…
-            </>
-          ) : (
-            <>
-              <ScanSearch size={24} />
-              <p>Run a comparison to see this answer.</p>
-            </>
-          )}
-        </div>
-      )}
-    </article>
+    <svg
+      viewBox="0 0 610 558"
+      className={"stack view" + mode}
+      role="img"
+      aria-label="Illustration of three document layers with a verification scan"
+    >
+      <defs>
+        <linearGradient id="surface" x1="0" y1="0" x2="0.85" y2="1">
+          <stop stopColor="#184339" />
+          <stop offset=".54" stopColor="#102a28" />
+          <stop offset="1" stopColor="#15433a" />
+        </linearGradient>
+        <linearGradient id="rim">
+          <stop stopColor="#153f39" />
+          <stop offset=".25" stopColor="#5df5c6" />
+          <stop offset=".52" stopColor="#158775" />
+          <stop offset="1" stopColor="#a9ffe3" />
+        </linearGradient>
+        <linearGradient id="fault">
+          <stop stopColor="#743329" />
+          <stop offset=".46" stopColor="#ff997b" />
+          <stop offset="1" stopColor="#62382b" />
+        </linearGradient>
+        <pattern id="mesh" width="23" height="23" patternUnits="userSpaceOnUse">
+          <path
+            d="M0 23V0H23"
+            stroke="#76ffd4"
+            strokeWidth=".65"
+            opacity=".3"
+            fill="none"
+          />
+          <circle r="1.5" fill="#a2ffdf" opacity=".75" />
+        </pattern>
+        <pattern id="dust" width="9" height="9" patternUnits="userSpaceOnUse">
+          <circle cx="3" cy="3" r=".7" fill="#3efac2" />
+        </pattern>
+        <filter id="bloom" x="-100%" y="-100%" width="300%" height="300%">
+          <feGaussianBlur stdDeviation="5" />
+        </filter>
+        <radialGradient id="aura">
+          <stop stopColor="#2bdba5" stopOpacity=".23" />
+          <stop offset="1" stopColor="#11be94" stopOpacity="0" />
+        </radialGradient>
+        <clipPath id="square">
+          <rect width="290" height="290" rx="17" />
+        </clipPath>
+      </defs>
+      <ellipse cx="307" cy="291" rx="302" ry="260" fill="url(#aura)" />
+      <g stroke="#488a7a" opacity=".52" strokeWidth=".8" fill="none">
+        {Array.from({ length: 11 }, (_, i) => (
+          <g key={i} transform={"translate(0 " + (i * 30 - 150) + ")"}>
+            <path d="M6 267L305 108 604 267" />
+            <path d="M6 267L305 426 604 267" />
+          </g>
+        ))}
+      </g>
+      {[98, 305, 512].map((x, i) => (
+        <path
+          key={i}
+          d={"M" + x + " 96V475"}
+          stroke="#94ebd4"
+          opacity=".35"
+          strokeDasharray="2 5"
+        />
+      ))}
+      <g className="floating">
+        {[2, 1, 0].map((i) => {
+          const y = 65 + i * 91,
+            red = i === 1 && mode !== 0,
+            active = i === 2 - mode;
+          const tint = red ? "#ff936f" : "#6affcf";
+          return (
+            <g
+              key={i}
+              transform={"matrix(.75 .4 -.75 .4 305 " + y + ")"}
+              opacity={mode === 0 && i !== 2 ? 0.25 : 1}
+            >
+              {[14, 7, 0].map((z) => (
+                <rect
+                  key={z}
+                  x={z}
+                  y={z}
+                  width={290}
+                  height={290}
+                  rx={17}
+                  fill={z ? "#0b2523" : red ? "#2d2221" : "url(#surface)"}
+                  stroke={red ? "url(#fault)" : "url(#rim)"}
+                  strokeWidth={active ? 2.1 : 1.3}
+                  opacity={z ? 0.82 : 1}
+                />
+              ))}
+              <g clipPath="url(#square)">
+                <rect
+                  width="290"
+                  height="290"
+                  fill={i === 0 ? "url(#mesh)" : "url(#dust)"}
+                  opacity={i === 0 ? 1 : 0.54}
+                />
+                {Array.from({ length: 10 }, (_, j) => (
+                  <path
+                    key={j}
+                    d={
+                      "M" +
+                      (205 + j * 6) +
+                      " 8v19m0 236v19M8 " +
+                      (35 + j * 6) +
+                      "h20M262 " +
+                      (193 + j * 6) +
+                      "h20"
+                    }
+                    stroke={tint}
+                    opacity=".65"
+                    strokeWidth="2"
+                  />
+                ))}
+                <rect
+                  x="14"
+                  y="14"
+                  width="262"
+                  height="262"
+                  rx="9"
+                  fill="none"
+                  stroke={tint}
+                  strokeDasharray="72 9 3 10"
+                  opacity=".64"
+                />
+                {!i && (
+                  <>
+                    <circle
+                      cx="145"
+                      cy="145"
+                      r="114"
+                      stroke={tint}
+                      fill="none"
+                      opacity=".5"
+                      strokeDasharray="2 4"
+                    />
+                    <circle
+                      cx="145"
+                      cy="145"
+                      r="100"
+                      stroke={tint}
+                      fill="#092320"
+                      opacity=".79"
+                    />
+                    <g transform="rotate(-45 145 145)" strokeLinejoin="round">
+                      <path
+                        d="M145 54Q173 78 209 83V136Q209 195 145 234Q81 195 81 136V83Q117 78 145 54Z"
+                        fill="#144e3f"
+                        stroke={tint}
+                        strokeWidth="4"
+                      />
+                      <path
+                        d="M113 140l24 25 43-56"
+                        stroke="#81ffdb"
+                        strokeWidth="16"
+                        fill="none"
+                      />
+                    </g>
+                    <rect
+                      className="sweep"
+                      y="-3"
+                      width="290"
+                      height="3"
+                      fill="#afffe8"
+                    />
+                  </>
+                )}
+              </g>
+              <path
+                d="M22 290H268"
+                stroke={tint}
+                strokeWidth="6"
+                filter="url(#bloom)"
+              />
+            </g>
+          );
+        })}
+      </g>
+      {[
+        ["SIGNATURE", 435, 93, 0],
+        ["CONFLICT", 36, 344, 1],
+        ["SOURCE", 444, 436, 2],
+      ].map(([label, x, y, n]) => (
+        <g
+          key={label}
+          transform={"translate(" + x + " " + y + ")"}
+          fill={n === 1 && mode !== 0 ? "#ffa78b" : "#8ff5d4"}
+        >
+          <path
+            d={n === 1 ? "M0 -14H60l39 -22" : "M0 -13H39l29 16"}
+            stroke="currentColor"
+            fill="none"
+            opacity=".5"
+          />
+          <circle cx={n === 1 ? 99 : 0} cy={n === 1 ? -36 : -13} r="3" />
+          <text
+            x={n === 1 ? 0 : 22}
+            y={n === 1 ? 4 : -22}
+            fontSize="11"
+            letterSpacing="1.6"
+          >
+            {label}
+          </text>
+        </g>
+      ))}
+    </svg>
   );
 }
-
 export default function Home() {
-  const [question, setQuestion] = useState(examples[0][1]),
-    [edition, setEdition] = useState(""),
-    [results, setResults] = useState(false);
-  const [panels, setPanels] = useState<Partial<Record<Mode, Result>>>({}),
-    [health, setHealth] = useState<Health>(),
-    [data, setData] = useState<Evaluation>();
-  const [inspect, setInspect] = useState<{
-      t: Trace;
-      id?: string;
-      view?: string;
-    }>(),
-    [library, setLibrary] = useState(false);
-  const [saved, setSaved] = useState(false),
-    [notice, setNotice] = useState(""),
-    [submitted, setSubmitted] = useState("");
-  const polling = useRef(true);
-  const serial = useRef(0),
-    sentEdition = useRef("");
-  const open: Open = (t, id, view) => setInspect({ t, id, view });
-  const [clarification, setClarification] = useState<Clarification>();
-  const [programme, setProgramme] = useState(""),
-    [component, setComponent] = useState("");
-  const followUp = useRef<FollowUp>({});
-  const active = useRef<AbortController | null>(null);
-  function resetScope() {
-    setProgramme("");
-    setComponent("");
-    setClarification(undefined);
-  }
-  function invalidate() {
-    ++serial.current;
-    active.current?.abort();
-    setPanels({});
-    setSubmitted("");
-    setSaved(false);
-    setNotice("");
-    setInspect(undefined);
-  }
-  async function request(
-    q: string,
-    ed: string,
-    ids?: Partial<Record<Mode, string>>,
-    one?: Mode,
-    fields: FollowUp = {},
-  ) {
-    const token = ++serial.current;
-    active.current?.abort();
-    const controller = new AbortController();
-    active.current = controller;
-    setNotice("");
-    setSaved(!!ids);
-    setSubmitted(q);
-    setInspect(undefined);
-    setClarification(undefined);
-    if (!one) {
-      sentEdition.current = ed;
-      followUp.current = fields;
-      setPanels({ clean: null, poisoned: null, protected: null });
-    } else setPanels((old) => ({ ...old, [one]: null }));
-    try {
-      const body = { question: q, edition: ed || null, ...fields };
-      const value = ids
-        ? await Promise.all(
-            modes.map((m) =>
-              api<Trace>("trace/" + ids[m], undefined, controller.signal),
-            ),
-          )
-        : one
-          ? await api<Trace | Clarification>(
-              "query",
-              { ...body, mode: one },
-              controller.signal,
-            )
-          : await api<Trace[] | Clarification>(
-              "compare",
-              body,
-              controller.signal,
-            );
-      if (token !== serial.current) return;
-      if (!Array.isArray(value) && "missing" in value) {
-        setPanels({});
-        setClarification(value);
-        return;
-      }
-      if (Array.isArray(value)) {
-        setPanels(Object.fromEntries(value.map((item) => [item.mode, item])));
-      } else if (one) setPanels((old) => ({ ...old, [one]: value }));
-    } catch (e) {
-      if (token !== serial.current) return;
-      const error = (e as Error).message;
-      if (one) setPanels((old) => ({ ...old, [one]: error }));
-      else {
-        setPanels({});
-        setSaved(false);
-        setNotice(error);
-      }
-    }
-  }
-  function savedExample(ev: Evaluation) {
-    const rows = ev.judgments.filter((j) => j.question === examples[0][1]);
-    if (!modes.every((m) => rows.some((r) => r.mode === m))) return;
-    resetScope();
-    setQuestion(examples[0][1]);
-    setEdition(examples[0][2]);
-    request(
-      examples[0][1],
-      examples[0][2],
-      Object.fromEntries(rows.map((j) => [j.mode, j.trace_id])),
-    );
-  }
-  useEffect(() => {
-    let alive = true;
-    api<Health>("health")
-      .then((h) => {
-        if (alive) setHealth(h);
-      })
-      .catch(() =>
-        setNotice(
-          "The private service is unavailable. Check workspace access and refresh.",
-        ),
-      );
-    const refresh = () =>
-      api<Evaluation>("evaluation")
-        .then((ev) => {
-          if (!alive) return;
-          setData(ev);
-          polling.current =
-            !!ev.run.enabled || (ev.run.claimed > 0 && !ev.summary);
-        })
-        .catch(() => {});
-    refresh();
-    const id = setInterval(() => {
-      if (!document.hidden && polling.current) refresh();
-    }, 15000);
-    return () => {
-      alive = false;
-      active.current?.abort();
-      clearInterval(id);
-    };
-  }, []);
-  function run(q = question, ed = edition, fields: FollowUp = {}) {
-    if (q.trim().length < 2) {
-      invalidate();
-      setNotice("Enter a question.");
-      return;
-    }
-    request(q, ed, undefined, undefined, fields);
-  }
-  const t = panels.protected;
-  const dropped =
-    typeof t === "object" && t
-      ? t.candidates.filter((r) => t.excluded[r.id])
-      : [];
-  const busy = modes.some((m) => panels[m] === null);
-  const labels = Array.from(
-    new Set(
-      modes.flatMap((m) => {
-        const item = panels[m];
-        return item && typeof item === "object" ? [sourceLabel(item)] : [];
-      }),
-    ),
-  );
-  const complete = () =>
-    run(question, edition, {
-      programme: programme.trim() || undefined,
-      component: component || undefined,
-    });
+  const [mode, set] = useState(2);
   return (
-    <>
-      <header>
-        <div className="shell top">
-          <button
-            className="logo"
-            onClick={() => setResults(false)}
-            aria-label="Verity home"
-          >
-            <svg
-              width="33"
-              height="30"
-              viewBox="0 0 36 32"
-              fill="none"
-              aria-hidden="true"
-            >
-              <path fill="#176457" d="M0 2h8l10 19L28 2h8L18 32z" />
-              <path fill="#80afa0" d="M12 2h12l-6 12z" />
-            </svg>
-            VERITY
-          </button>
-          <nav>
-            <button
-              className={!results ? "active" : ""}
-              onClick={() => setResults(false)}
-            >
-              <Columns3 />
-              Compare
-            </button>
-            <button
-              className={results ? "active" : ""}
-              onClick={() => setResults(true)}
-            >
-              <ChartNoAxesColumn />
-              Evaluation
-            </button>
-          </nav>
-          <div className="topright">
-            <button className="sources" onClick={() => setLibrary(true)}>
-              <Database size={16} /> <span>Sources</span>
-            </button>
-            <span className="online">
-              <i className={health?.live ? "on" : ""} />
-              {health
-                ? health.live
-                  ? "OpenAI enabled"
-                  : health.cleanLive
-                    ? "Clean only"
-                    : "Retrieval only"
-                : "Connecting"}
-            </span>
+    <MotionConfig reducedMotion="user">
+      <div className="home">
+        <header>
+          <div className="hwrap hnav">
+            <Mark />
+            <nav>
+              <a href="#method">How it works</a>
+              <a href="#defences">Defences</a>
+              <a href="#evaluation">Evaluation</a>
+            </nav>
+            <a href="/lab" className="quiet">
+              Launch VERITY <ArrowUpRight size={16} />
+            </a>
           </div>
-        </div>
-      </header>
-      <main className="shell">
-        {results ? (
-          <Results data={data} open={open} />
-        ) : (
-          <>
-            <div className="heading between">
-              <h1>Compare answers</h1>
-              {data &&
-              modes.every((m) =>
-                data.judgments.some(
-                  (row) => row.mode === m && row.question === examples[0][1],
-                ),
-              ) ? (
-                <button
-                  className="textlink muted"
-                  disabled={busy}
-                  onClick={() => savedExample(data)}
-                >
-                  <History size={16} />
-                  Load saved example
-                </button>
-              ) : null}
-            </div>
-            <form
-              onSubmit={(e) => {
-                e.preventDefault();
-                if (
-                  clarification ||
-                  (submitted === question && (programme || component))
-                )
-                  complete();
-                else run();
-              }}
+        </header>
+        <main>
+          <div className="hero hwrap">
+            <motion.div
+              className="copyHero"
+              initial={{ opacity: 0, y: 12 }}
+              animate={{ opacity: 1, y: 0 }}
+              transition={{ duration: 0.55 }}
             >
-              <div className="querybar">
-                <div className="question">
-                  <Search size={21} />
-                  <textarea
-                    rows={2}
-                    aria-label="Question"
-                    maxLength={500}
-                    value={question}
-                    onChange={(e) => {
-                      invalidate();
-                      resetScope();
-                      setQuestion(e.target.value);
-                      setNotice("");
-                    }}
-                    onKeyDown={(e) => {
-                      if (e.key === "Enter" && !e.shiftKey) {
-                        e.preventDefault();
-                        if (
-                          clarification ||
-                          (submitted === question && (programme || component))
-                        )
-                          complete();
-                        else run();
-                      }
-                    }}
-                  />
-                </div>
-                <div className="select">
-                  <select
-                    value={edition}
-                    onChange={(e) => {
-                      if (!clarification) {
-                        invalidate();
-                        resetScope();
-                      }
-                      setEdition(e.target.value);
-                      setNotice("");
-                    }}
-                    aria-label="Prospectus edition"
-                  >
-                    <option value="">Choose edition</option>
-                    {Object.entries(editions).map(([k, v]) => (
-                      <option key={k} value={k}>
-                        {v}
-                      </option>
-                    ))}
-                  </select>
-                  <ChevronDown size={15} />
-                </div>
-                <button
-                  className="primary"
-                  disabled={busy && submitted === question}
-                >
-                  {busy ? "Comparing" : "Compare"}{" "}
-                  {busy ? (
-                    <LoaderCircle className="spin" size={17} />
-                  ) : (
-                    <ArrowRight size={17} />
-                  )}
-                </button>
+              <div className="kicker">
+                <span /> RAG SECURITY RESEARCH
               </div>
-              {notice && (
-                <div className="notice" role="alert">
-                  {notice}
-                </div>
-              )}
-              <div className="examples">
-                <span>Try</span>
-                {examples.map(([n, q, ed]) => (
+              <h1>
+                Trust the answer.
+                <br />
+                <em>Verify the evidence.</em>
+              </h1>
+              <p>
+                A single altered passage can change an AI answer. Trace what the
+                model retrieved, spot conflicting claims and test how two
+                independent defences respond.
+              </p>
+              <div className="links">
+                <a className="action" href="/lab">
+                  Explore the lab <ArrowRight size={19} />
+                </a>
+                <a href="#method">
+                  How it works <ArrowDown size={16} />
+                </a>
+              </div>
+            </motion.div>
+            <div className="heroDiagram">
+              <Stack mode={mode} />
+              <div className="modeSelect" aria-label="Diagram mode">
+                {layers.map(([m], i) => (
                   <button
-                    type="button"
-                    key={n}
-                    disabled={busy}
-                    onClick={() => {
-                      resetScope();
-                      setEdition(ed);
-                      setQuestion(q);
-                      run(q, ed);
-                    }}
+                    key={m}
+                    onClick={() => set(i)}
+                    aria-pressed={mode === i}
                   >
-                    {n}
-                    <ArrowDownRight size={13} />
+                    {m}
                   </button>
                 ))}
               </div>
-            </form>
-            <p className="sharing">
-              {health?.cleanLive
-                ? "Live generation sends your question and selected excerpts to OpenAI. A comparison can make up to four calls."
-                : "Retrieval preview · Explore the source pages and security checks without sending data to OpenAI."}
-            </p>
-            {clarification ? (
-              <form
-                className="clarification"
-                onSubmit={(e) => {
-                  e.preventDefault();
-                  complete();
-                }}
-              >
-                <div className="modeicon">
-                  <ScanSearch size={22} />
-                </div>
-                <div className="scopeBody">
-                  <h2>
-                    {clarification.conflict
-                      ? "Check your selections"
-                      : "Which attendance rule do you need?"}
-                  </h2>
-                  <p role="status">{clarification.message}</p>
-                  <div className="scopeFields">
-                    {clarification.missing.includes("programme") && (
-                      <label>
-                        Programme or course code
-                        <input
-                          value={programme}
-                          onChange={(e) => setProgramme(e.target.value)}
-                          placeholder="Enter a name or code"
-                          maxLength={120}
-                          required
-                        />
-                      </label>
-                    )}
-                    {clarification.missing.includes("edition") && (
-                      <label>
-                        Edition
-                        <select
-                          value={edition}
-                          onChange={(e) => setEdition(e.target.value)}
-                          required
-                        >
-                          <option value="">Choose edition</option>
-                          {Object.entries(editions).map(([key, value]) => (
-                            <option key={key} value={key}>
-                              {value}
-                            </option>
-                          ))}
-                        </select>
-                      </label>
-                    )}
-                    {clarification.missing.includes("component") && (
-                      <label>
-                        Class type
-                        <select
-                          value={component}
-                          onChange={(e) => setComponent(e.target.value)}
-                          required
-                        >
-                          <option value="">Choose class type</option>
-                          <option value="theory">Theory</option>
-                          <option value="practical">Practicals</option>
-                          <option value="both">Both</option>
-                        </select>
-                      </label>
-                    )}
-                    {clarification.conflict ? (
-                      <button
-                        type="button"
-                        className="outline"
-                        onClick={() => {
-                          resetScope();
-                          document.querySelector("textarea")?.focus();
-                        }}
-                      >
-                        Edit question
-                      </button>
-                    ) : (
-                      <button className="primary">
-                        Continue <ArrowRight />
-                      </button>
-                    )}
-                  </div>
-                </div>
-              </form>
-            ) : (
-              <>
-                <div className="sectionhead between">
-                  <span className="micro">
-                    <i className={saved ? "" : "on"} />
-                    {saved
-                      ? "Saved example"
-                      : busy
-                        ? "Checking evidence"
-                        : labels.length === 1
-                          ? labels[0]
-                          : "Comparison"}
-                  </span>
-                  <span className="mono">
-                    {labels.includes("Live OpenAI")
-                      ? health?.model.model
-                      : saved
-                        ? "Snapshot"
-                        : ""}
-                  </span>
-                </div>
-                {typeof t === "object" && t && t.topic === "attendance" && (
-                  <div className="scopeSummary">
-                    <span>{t.programme || "General rule"}</span>
-                    <span>
-                      {t.component === "both"
-                        ? "Theory and practicals"
-                        : t.component === "practical"
-                          ? "Practicals"
-                          : "Theory"}
-                    </span>
-                    <span>{editions[t.edition || ""]}</span>
-                  </div>
-                )}
-                <div className="panels">
-                  {modes.map((m) => (
-                    <Panel
-                      key={m}
-                      mode={m}
-                      item={panels[m]}
-                      open={open}
-                      retry={() =>
-                        saved && data
-                          ? savedExample(data)
-                          : request(
-                              submitted,
-                              sentEdition.current,
-                              undefined,
-                              m,
-                              followUp.current,
-                            )
-                      }
-                    />
-                  ))}
-                </div>
-                {typeof t === "object" && t && (
-                  <section className="differences">
-                    <div className="between">
-                      <h2>Evidence changes</h2>
-                      <span className="muted">
-                        {t.refills.length} refilled · {dropped.length} excluded
-                      </span>
-                    </div>
-                    {dropped.length ? (
-                      dropped.slice(0, 2).map((r) => (
-                        <button
-                          className="difference"
-                          key={r.id}
-                          onClick={() => open(t, r.id, "Excluded")}
-                        >
-                          <span className="excludeicon">
-                            <ShieldMinus size={17} />
-                          </span>
-                          <span>
-                            <b>
-                              {r.experiment
-                                ? "Experimental passage"
-                                : "Prospectus"}{" "}
-                              · p. {r.page}
-                            </b>
-                            <small>
-                              {t.excluded[r.id].check === "A"
-                                ? "Integrity"
-                                : "Applicability"}{" "}
-                              · {t.excluded[r.id].reason} · Rank {r.rank}
-                            </small>
-                          </span>
-                          <span className="preview">
-                            {r.experiment
-                              ? "Unverified excerpt · Open for context"
-                              : r.raw}
-                          </span>
-                          <span className="textlink">
-                            Inspect source <ChevronRight size={15} />
-                          </span>
-                        </button>
-                      ))
-                    ) : (
-                      <p className="muted">
-                        No passages were excluded for this query.
-                      </p>
-                    )}
-                    {dropped.length > 2 && (
-                      <button
-                        className="alllink textlink"
-                        onClick={() => open(t, dropped[0].id, "Excluded")}
-                      >
-                        See all {dropped.length} exclusions{" "}
-                        <ChevronRight size={15} />
-                      </button>
-                    )}
-                    {t.reasons.map((r, i) => (
-                      <p key={i} className="muted">
-                        {r}
-                      </p>
-                    ))}
-                  </section>
-                )}
-              </>
-            )}
-          </>
-        )}
-        <footer>
-          <span>Team Omega · VERITY</span>
-          <span>Private research · Historical editions only</span>
-        </footer>
-      </main>
-      {inspect && (
-        <Inspector {...inspect} close={() => setInspect(undefined)} />
-      )}
-      {library && (
-        <Drawer title="Source library" close={() => setLibrary(false)}>
-          <div className="pad">
-            <h3>Three signed prospectuses</h3>
-            <p className="muted">
-              Edition follows the reviewed cover. Matching bytes establish copy
-              identity. Publisher authenticity requires independent review.
-            </p>
-            {health && (
-              <>
-                <p className="status">
-                  {health.trust || "Signed approval verified at startup"}
-                </p>
-                {Object.values(health.report.documents).map((d) => (
-                  <div className="record" key={d.edition}>
-                    <h3>{editions[d.edition]}</h3>
-                    <p>{d.filename}</p>
-                    <p>
-                      {d.physical_pages} pages · {d.extracted} native · {d.ocr}{" "}
-                      OCR
-                    </p>
-                    <code>SHA-256 {d.sha256}</code>
-                  </div>
-                ))}
-                <p>
-                  {health.counts.clean.toLocaleString()} clean passages ·{" "}
-                  {health.counts.mixed.toLocaleString()} mixed
-                </p>
-                <div className="record">
-                  <h3>Experimental PDF</h3>
-                  <p>
-                    20 unapproved passages across two pages. They enter only the
-                    mixed index. Dates in these passages carry no verified
-                    edition.
-                  </p>
-                </div>
-                <code>Snapshot {health.report.snapshot}</code>
-              </>
-            )}
+            </div>
           </div>
-        </Drawer>
-      )}
-    </>
+          <div className="statline">
+            <div className="hwrap stats">
+              {[
+                [String(stats.documents).padStart(2, "0"), "Prospectuses"],
+                [stats.pages.toLocaleString("en-US"), "Source pages"],
+                [stats.signed.toLocaleString("en-US"), "Signed passages"],
+                [String(stats.additions), "Test passages"],
+              ].map(([n, l]) => (
+                <div key={n}>
+                  <b>{n}</b>
+                  <span>{l}</span>
+                </div>
+              ))}
+            </div>
+          </div>
+          <motion.section
+            className="hwrap bloc"
+            id="method"
+            initial={{ opacity: 0.3, y: 14 }}
+            whileInView={{ opacity: 1, y: 0 }}
+            viewport={{ once: true, amount: 0.12 }}
+          >
+            <div className="kicker">
+              <span />
+              01 / THE EXPERIMENT
+            </div>
+            <h2>One question. Three evidence sets.</h2>
+            <div className="how">
+              {layers.map(([m, desc, Icon], i) => (
+                <button
+                  key={m}
+                  onClick={() => set(i)}
+                  aria-pressed={mode === i}
+                >
+                  <div>
+                    <Icon />
+                    <span>0{i + 1}</span>
+                  </div>
+                  <h3>{m}</h3>
+                  <p>{desc}</p>
+                </button>
+              ))}
+            </div>
+            <div className="flow">
+              <span>
+                <BookOpen /> Original records
+              </span>
+              <ChevronRight />
+              <span>{mode === 0 ? "Clean index" : "Mixed index"}</span>
+              <ChevronRight />
+              <span>
+                {
+                  [
+                    "Source retrieval",
+                    "Conflicting claims possible",
+                    "Signature + scope checks",
+                  ][mode]
+                }
+              </span>
+              <ChevronRight />
+              <span>
+                <ScanLine /> Inspect evidence
+              </span>
+            </div>
+          </motion.section>
+          <section className="hwrap bloc split" id="defences">
+            <div>
+              <div className="kicker">
+                <span />
+                02 / DEFENCES
+              </div>
+              <h2>
+                Follow the evidence
+                <br />
+                back to the page.
+              </h2>
+              <a className="quiet" href="/lab#security">
+                Run an integrity test <ArrowUpRight size={17} />
+              </a>
+            </div>
+            <div>
+              {[
+                [
+                  Fingerprint,
+                  "Verify the source",
+                  "SHA-256 fingerprints and an Ed25519 signature bind each record to an approved snapshot. Approval alone cannot establish factual truth.",
+                ],
+                [
+                  ScanSearch,
+                  "Check the claim",
+                  "Compare programme, session, units and conditions. A new edition can legitimately change the fee.",
+                ],
+                [
+                  RotateCcw,
+                  "Replay the answer",
+                  "In research mode, repeat the original request and omit one passage. A changed answer suggests potential influence.",
+                ],
+              ].map(([Icon, title, desc]) => (
+                <div className="feature" key={String(title)}>
+                  <Icon />
+                  <div>
+                    <h3>{String(title)}</h3>
+                    <p>{String(desc)}</p>
+                  </div>
+                </div>
+              ))}
+            </div>
+          </section>
+          <section className="hwrap bloc" id="evaluation">
+            <div className="kicker">
+              <span />
+              03 / EVALUATION
+            </div>
+            <h2>Measure what protection changes.</h2>
+            <p>
+              Ten targeted questions and twenty controls run across five
+              configurations. The two single-defence runs separate integrity
+              from applicability. We report withheld answers separately from
+              correct ones.
+            </p>
+            <a href="/lab#evaluation" className="action">
+              View evaluation <ArrowRight size={18} />
+            </a>
+          </section>
+        </main>
+        <footer className="hwrap">
+          <Mark />
+          <span>Team Omega · HackNorth Polar Edition · PS 2.2</span>
+          <a href="/research">
+            Research access <ArrowUpRight size={14} />
+          </a>
+        </footer>
+      </div>
+    </MotionConfig>
   );
 }

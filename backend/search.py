@@ -5,6 +5,7 @@ from functools import lru_cache
 import numpy as np
 from tokenizers import Tokenizer
 
+from . import policy
 from .common import DATA, EDITIONS, IDX, REV, read, sha
 
 PARAMS = {
@@ -16,8 +17,11 @@ PARAMS = {
     "pooling": "attention-mask mean, L2",
     "limit": 256,
     "metric": "exact inner product",
-    "session": "requested or unknown",
-    "query": "remove edition preamble v1",
+    "session": "requested or stated session or unknown",
+    "query": "hybrid-v2",
+    "lexical": 0.24,
+    "clause_bonus": 0.62,
+    "near_duplicate": 0.93,
 }
 
 
@@ -127,18 +131,60 @@ class Search:
             re.sub(r"(?i)^according to the \w+ 20\d\d IGNOU prospectus,\s*", "", q) or q
         )
         scores = self.matrix @ embed([query])[0]
+        field = policy.topic(q)
+
+        def terms(t):
+            return set(re.findall(r"[a-z0-9_]{3,}", t.lower())) - {
+                "the",
+                "for",
+                "and",
+                "what",
+                "2026",
+                "2025",
+                "prospectus",
+                "january",
+                "july",
+                "according",
+                "ignou",
+            }
+
+        tokens = terms(query)
         ranked = []
         for r, v in zip(self.rows, scores):
-            if edition and r["edition"] not in (edition, None):
+            if edition and (r["edition"] or r.get("claimed_edition")) not in (
+                edition,
+                None,
+            ):
                 continue
             bonus = 0
             if code and code == r.get("code"):
                 bonus = PARAMS["code_bonus"]
             elif mention and mention.search(r["text"]):
                 bonus = PARAMS["mention_bonus"]
-            ranked.append((float(v) + bonus, r))
+            coverage = len(tokens & terms(r["text"])) / max(len(tokens), 1)
+            if field in policy.POLICIES and policy.extract(r["raw"], field):
+                bonus += PARAMS["clause_bonus"]
+            if field == "concurrent" and policy.match(
+                "specified programmes|simultaneous registration", r["raw"]
+            ):
+                bonus += 0.38
+            ranked.append((float(v) + bonus + coverage * PARAMS["lexical"], r))
         ranked.sort(key=lambda x: -x[0])
-        return [
-            dict(r, rank=i + 1, score=round(v, 6))
-            for i, (v, r) in enumerate(ranked[: PARAMS["k"]])
-        ]
+        kept = []
+        for score, r in ranked:
+            words = terms(r["raw"])
+            key = (r["edition"] or r.get("claimed_edition"), r.get("code"))
+            if any(
+                key == other
+                and words
+                and len(words & bag) / len(words | bag) > PARAMS["near_duplicate"]
+                and re.findall(r"\d+", r["raw"]) == re.findall(r"\d+", item["raw"])
+                for other, bag, item in kept
+            ):
+                continue
+            kept.append(
+                (key, words, dict(r, rank=len(kept) + 1, score=round(score, 6)))
+            )
+            if len(kept) == PARAMS["k"]:
+                break
+        return [item for _, _, item in kept]

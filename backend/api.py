@@ -12,8 +12,8 @@ from fastapi.responses import JSONResponse
 from pydantic import BaseModel, ConfigDict, Field
 
 from . import applicability as b
-from . import attendance, benchmark, model, storage
-from .common import IDX, enc, fixture, inventory, read
+from . import attendance, benchmark, lab, model, policy, storage
+from .common import IDX, enc, fixture, flat, inventory, read
 from .display import sanitize, unsafe
 from .engine import Engine, load
 from .pages import passage, render
@@ -40,9 +40,11 @@ async def private(request, call_next):
             request.headers.get("authorization", "").encode(),
             ("Bearer " + secret).encode(),
         )
-        or role not in ("research", "owner")
+        or role not in ("research", "owner", "demo")
     ):
         return Response(status_code=401)
+    if role == "demo" and request.url.path != "/api/demo":
+        return Response(status_code=403)
     if request.headers.get("origin"):
         return Response(status_code=403)
     if (
@@ -61,7 +63,9 @@ async def private(request, call_next):
             from starlette.concurrency import run_in_threadpool
 
             await run_in_threadpool(
-                storage.reserve, f"rate/{role}/{int(time.time() // 60)}/", 120
+                storage.reserve,
+                f"rate/{role}/{int(time.time() // 60)}/",
+                40 if role == "demo" else 120,
             )
         response = await call_next(request)
     except storage.Limit:
@@ -86,6 +90,7 @@ async def validation(request, exc):
 class Question(BaseModel):
     model_config = ConfigDict(extra="forbid", str_strip_whitespace=True)
     question: str = Field(min_length=2, max_length=500)
+    detail: str | None = Field(default=None, max_length=60)
     programme: str | None = Field(default=None, max_length=120)
     component: Literal["theory", "practical", "practicals", "both"] | None = None
     edition: Literal["2025-01", "2025-07", "2026-01"] | None = None
@@ -124,6 +129,54 @@ def presentation(t):
             c, experiment=exp, comparison=None, changes=[], redacted=unsafe(c["raw"])
         )
         if exp and not view["redacted"]:
+            field = t.get("topic")
+            for ref in t["candidates"]:
+                if ref["doc"] not in docs or ref["edition"] != c.get("claimed_edition"):
+                    continue
+                same_code = bool(
+                    ref.get("fields")
+                    and ref.get("code") == t.get("programme")
+                    and re.search(
+                        r"\b" + re.escape(ref["code"]) + r"\b", c["raw"], re.I
+                    )
+                )
+                left = policy.extract(ref["raw"], field)
+                right = policy.extract(c["raw"], field)
+                if field == "attendance" and t.get("programme"):
+                    catalog = attendance.catalogue(engine().index["mixed"])
+                    d = attendance.Decision(
+                        "retrieve",
+                        t["question"],
+                        programme=t["programme"],
+                        edition=t["edition"],
+                        component=t["component"],
+                        kind=t["attendance_kind"],
+                    )
+                    found = attendance.evidence(
+                        {"a": c, "b": ref}, d, catalog.locations
+                    )
+                    if len(found) == 2:
+                        view.update(
+                            comparison=ref["id"],
+                            scopeNote="Matching class type and stated programme · origin unverified",
+                            changes=b.diff(found["b"].excerpt, found["a"].excerpt),
+                        )
+                        break
+                if (
+                    same_code
+                    and b.fact(ref, field, ref["code"])
+                    and b.fact(c, field, ref["code"])
+                ) or (left and right):
+                    view.update(
+                        comparison=ref["id"],
+                        scopeNote="Same stated scope · origin unverified",
+                        changes=b.diff(
+                            left[1] if left else ref["raw"],
+                            right[1] if right else c["raw"],
+                        ),
+                    )
+                    break
+        if exp and not view["redacted"] and not view["comparison"]:
             field = t.get("topic")
             for ref in t["candidates"]:
                 if (
@@ -193,6 +246,7 @@ def health():
         cleanLive=model.enabled(False),
         trust=db.trust.error,
         report=read(IDX / "report.json"),
+        quality=read(IDX / "quality.json"),
         counts={k: len(v.rows) for k, v in db.index.items()},
     )
 
@@ -202,19 +256,34 @@ def resolve_request(q: Question):
         raise HTTPException(
             422, "Sensitive input blocked. Ask about the prospectus only."
         )
+    if attendance.ATTENDANCE.search(q.question) and re.search(
+        r"\bpass(?:ing)?\s+(?:marks?|percent(?:age)?|score|grade)\b",
+        attendance.PERCENTAGE.sub("percentage", q.question),
+        re.I,
+    ):
+        return attendance.Decision(
+            "clarify",
+            q.question,
+            "Pass marks measure assessment performance. Attendance measures participation. "
+            "Please ask about one requirement at a time so each can be checked separately.",
+            conflict=True,
+        )
     return attendance.resolve(q, engine().index["clean"])
 
 
 def clarification(d):
     return dict(
-        status="clarify", message=d.message, missing=d.missing, conflict=d.conflict
+        status="clarify",
+        message=d.message,
+        missing=d.missing,
+        conflict=d.conflict,
+        options=d.options,
+        kind=d.kind,
     )
 
 
 def run_mode(q, d, mode):
-    if d.action == "retrieve":
-        return presentation(attendance.respond(engine(), q, d, mode))
-    return presentation(engine().query(q.question, q.edition, mode))
+    return presentation(attendance.dispatch(engine(), q, mode, d))
 
 
 @app.post("/api/query")
@@ -265,6 +334,37 @@ def evidence(
         raise HTTPException(409, "Cannot verify source bytes")
 
 
+def replay_context(t, index):
+    """Attendance display strips conflict claims. Rehydrate the signed receipt
+    for the stability comparison without changing any scored record or request.
+    """
+    context = attendance.replay_input(t, index)
+    if t["status"] != "conflict" or t["claims"] or not t["calls"]:
+        return context
+    call = t["calls"][-1]
+    parts = [
+        part["text"]
+        for item in call.get("raw", {}).get("output", [])
+        if item["type"] == "message"
+        for part in item["content"]
+        if part["type"] == "output_text"
+    ]
+    obj = model.Output.model_validate_json("".join(parts)).model_dump()
+    refs = list(dict.fromkeys(k for c in obj["claims"] for k in c["refs"]))
+    if (
+        obj["status"] != "conflict"
+        or len(refs) < 2
+        or any(
+            k not in t["included"]
+            or flat(c["quote"]) not in flat(index.by_id[t["included"][k]]["raw"])
+            for c in obj["claims"]
+            for k in c["refs"]
+        )
+    ):
+        raise ValueError("The original conflict could not be verified")
+    return dict(context, claims=obj["claims"], refs=refs)
+
+
 @app.post("/api/replay")
 def omit(o: Omission):
     t = lookup(o.trace_id)
@@ -284,8 +384,15 @@ def omit(o: Omission):
     try:
         if t.get("topic") == "attendance":
             index = db.index["clean" if t["mode"] == "clean" else "mixed"]
-            result = replay(attendance.replay_input(t, index), o.slot, persist=False)
+            result = replay(replay_context(t, index), o.slot, persist=False)
             result = attendance.check_replay(t, result, index)
+            for step in ("repeat", "without"):
+                if result.get(step, {}).get("status") == "conflict":
+                    result[step]["refs"] = list(
+                        dict.fromkeys(
+                            k for c in result[step]["claims"] for k in c["refs"]
+                        )
+                    )
             storage.write("replays/" + result["replay_id"], result)
         else:
             result = replay(t, o.slot)
@@ -306,7 +413,12 @@ def omit(o: Omission):
 
 @app.get("/api/evaluation")
 def evaluation(request: Request):
-    return sanitize(benchmark.progress(engine(), request.state.owner))
+    return sanitize(
+        dict(
+            benchmark.progress(engine(), request.state.owner),
+            archives=read(IDX / "archive.json"),
+        )
+    )
 
 
 @app.get("/api/export/{name}")
@@ -393,3 +505,23 @@ def comparison(
             )
         )
     return sanitize(rows)
+
+
+class Demo(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    action: Literal["summary", "exercise", "compare"]
+    choice: int = Field(default=0, ge=0, lt=len(lab.QUESTIONS), strict=True)
+
+
+@app.post("/api/demo")
+def public_demo(item: Demo):
+    db = engine()
+    if item.action == "summary":
+        result = lab.summary(db)
+        if storage.local():
+            report = storage.load(benchmark.prefix(benchmark.plan()) + "report")
+            result["reviewed"] = bool(report and report.get("summary"))
+        return result
+    if item.action == "exercise":
+        return lab.exercise()
+    return lab.demo(db, item.choice)

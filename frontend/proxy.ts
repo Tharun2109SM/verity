@@ -1,6 +1,8 @@
 import { NextRequest, NextResponse } from "next/server";
 import { role } from "./internal";
 export function proxy(req: NextRequest) {
+  if (["/", "/lab", "/api/demo", "/icon.svg"].includes(req.nextUrl.pathname))
+    return NextResponse.next();
   if (!role(req))
     return new NextResponse("Private research workspace", {
       status: 401,

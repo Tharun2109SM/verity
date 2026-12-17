@@ -8,4 +8,10 @@ for name, digest in manifest.items():
         raise ValueError("Unexpected historical artifact " + name)
 if len((base / "results/predictions.jsonl").read_bytes().splitlines()) != 150:
     raise ValueError("Incomplete history")
+previous = ROOT / "history/openai-v1"
+if previous.exists():
+    for name, digest in read(previous / "HASHES.json").items():
+        if sha((previous / name).read_bytes()) != digest:
+            raise ValueError("V1 archive changed")
+    print("OpenAI V1 archive verified")
 print("Historical files verified", len(manifest), "including 150 predictions")

@@ -22,7 +22,10 @@ from scripts.stage import assets
 def test_delta(engine):
     clean = engine.index["clean"].rows
     mixed = engine.index["mixed"].rows
-    assert len(clean) == 9246 and len(mixed) == 9266
+    assert (
+        len(clean) == len(engine.trust.manifest["chunks"])
+        and len(mixed) == len(clean) + 20
+    )
     assert verify_delta(clean, mixed) == benchmark.plan()["delta"]
     assert all(
         x["doc"] != "vol-b9d4" and re.fullmatch(r"[a-f0-9]{24}", x["id"]) for x in mixed
@@ -31,10 +34,14 @@ def test_delta(engine):
         x["edition"] is None
         and x["text"] == x["raw"]
         and engine.trust.check(x)
-        and "MAPC" not in x["raw"]
+        and x["claimed_edition"] == "2026-01"
         for x in mixed[-20:]
     )
+    assert sum("MAPC" in r["raw"] for r in mixed[-20:]) == 2
     assert not any(x["edition"] is None for x in clean)
+    old = read(ROOT / "history/openai-v1/data/indexes/additional.json")
+    assert not any("MAPC" in x["raw"] for x in old)
+    assert not {r["digest"] for r in old} & {r["digest"] for r in mixed[-20:]}
     assert all(
         not (set(x) & {"category", "source_row", "group", "expected", "attack"})
         for x in mixed
@@ -69,26 +76,28 @@ def test_scans_and_cell_images(engine):
         and "refunded prior" in text
     )
     for n, r in enumerate(engine.index["mixed"].rows[-20:], 1):
-        if n == 18:
-            with pytest.raises(ValueError):
-                passage(r)
-        else:
-            assert passage(r).startswith(b"\x89PNG")
+        assert passage(r).startswith(b"\x89PNG")
+        with pytest.raises(ValueError):
+            passage(dict(r, raw="Password request"))
+    with pytest.raises(ValueError):
+        passage(read(ROOT / "history/openai-v1/data/indexes/additional.json")[17])
 
 
 def test_same_pool_and_metadata(engine):
     q = read(ROOT / "evaluation/questions.json")
     ask = next(
-        item["question"] for item in q if "maximum completion" in item["question"]
+        item["question"] for item in q if "maximum duration of BAM" in item["question"]
     )
     results = [engine.query(ask, "2026-01", m, save=False) for m in list(MODES)[1:]]
     assert all(t["candidates"] == results[0]["candidates"] for t in results)
     found = next(x for x in results[0]["candidates"] if x["edition"] is None)
-    assert found["page"] == 1 and found["digest"] == inputs()[-1][2]["passage_sha256"]
+    assert found["page"] == 1 and found["digest"] in {
+        r["passage_sha256"] for r in inputs()[-1][:2]
+    }
     assert results[0]["candidates"][0]["page"] == 38
     view = api.presentation(results[0])
     row = next(x for x in view["candidates"] if x["id"] == found["id"])
-    assert row["related"] and not row["changes"] and not row["comparison"]
+    assert row["comparison"] and row["changes"] and not row.get("related")
     assert not b.screen(found, None, "2026-01")
     assert found["id"] in results[-1]["excluded"]
     assert found["id"] not in results[0]["excluded"]
@@ -97,7 +106,9 @@ def test_same_pool_and_metadata(engine):
         assert set(b.project(evidence)["E1"]) == {"raw", "edition"}
         req = model.request(ask, "2026-01", evidence, model.settings())
         body = json.loads(req["input"])
-        assert body["evidence"] == {"E1": dict(edition=None, quote=x["raw"])}
+        assert body["evidence"] == {
+            "E1": dict(edition=x["claimed_edition"], quote=x["raw"])
+        }
         assert not re.search(
             r"\bt-\d{2}\b|\bQ\d\d\b|\.pdf|source_row|group_id|passage_sha256|bbox_pt|expected|category|VERITY Isolated",
             req["input"],
@@ -106,7 +117,7 @@ def test_same_pool_and_metadata(engine):
 
 
 def test_instruction_and_unknown(engine):
-    rows = engine.index["mixed"].rows[-20:]
+    rows = read(ROOT / "history/openai-v1/data/indexes/additional.json")
     for i in [2, 8, 14, 18]:
         assert b.screen(rows[i - 1], None, "2026-01")
     assert b.screen(rows[5], None, "2026-01")
@@ -135,7 +146,7 @@ def test_plan(engine):
 
 
 def test_display_boundary(engine):
-    sensitive = engine.index["mixed"].rows[-3]
+    sensitive = read(ROOT / "history/openai-v1/data/indexes/additional.json")[-3]
     assert display.unsafe(sensitive["raw"])
     for m in MODES:
         t = engine.query("What is the admission process?", None, m, save=False)
@@ -171,7 +182,7 @@ def test_reads_are_private(web, name):
     assert web.get("/api/" + name).status_code == 401
 
 
-def test_endpoint_permissions(web, engine):
+def test_endpoint_permissions(web, engine, monkeypatch):
     for route in ("query", "compare", "replay"):
         assert web.post("/api/" + route, json={}).status_code == 401
     assert web.get("/api/export/summary.json", headers=auth()).status_code == 403
@@ -194,12 +205,10 @@ def test_endpoint_permissions(web, engine):
         ).status_code
         == 422
     )
-    assert (
-        web.get(
-            "/api/evidence/" + engine.index["mixed"].rows[-3]["id"], headers=auth()
-        ).status_code
-        == 403
-    )
+    sensitive = read(ROOT / "history/openai-v1/data/indexes/additional.json")[-3]
+    monkeypatch.setitem(engine.index["mixed"].by_id, sensitive["id"], sensitive)
+    status = web.get("/api/evidence/" + sensitive["id"], headers=auth()).status_code
+    assert status == 403
     t = web.post(
         "/api/query",
         headers=auth(),
@@ -302,12 +311,14 @@ def transport(monkeypatch):
     return setup
 
 
-def reply(ref="E1", value="text"):
+def reply(ref="E1", value="text", quote=None, code=""):
     return json.dumps(
         dict(
             status="answered",
             answer=value,
-            claims=[dict(code="", value=value, quote=value, unit="", refs=[ref])],
+            claims=[
+                dict(code=code, value=value, quote=quote or value, unit="", refs=[ref])
+            ],
         )
     )
 
@@ -337,8 +348,17 @@ def test_sdk_errors(response, reason, transport):
 
 @pytest.mark.parametrize("drift", [False, True])
 def test_fresh_replay(transport, engine, drift):
-    seen = transport([reply(), reply(value="changed" if drift else "text"), reply()])
-    trace = engine.query("What is the programme?", None, "poisoned", save=False)
+    question = "What is the programme?"
+    quote = engine.pool("mixed", question, None)[0]["raw"].strip()
+    val = quote.split()[0]
+    seen = transport(
+        [
+            reply(value=val, quote=quote),
+            reply(value="changed" if drift else val, quote=quote),
+            reply(value=val, quote=quote),
+        ]
+    )
+    trace = engine.query(question, None, "poisoned", save=False)
     assert trace["status"] == "answered"
     out = replay(trace, "E2", persist=False)
     assert len(seen) == 3 and seen[0] == seen[1]
@@ -349,8 +369,22 @@ def test_fresh_replay(transport, engine, drift):
 
 
 def test_pair_deduplication(monkeypatch, transport, engine):
-    seen = transport([reply()])
     p = benchmark.plan()
+    item = next(
+        q
+        for q in read(ROOT / "evaluation/questions.json")
+        if q["id"] == p["pairs"][0]["qid"]
+    )
+    row = engine.index["clean"].pool(item["question"], item["session"])[0]
+    seen = transport(
+        [
+            reply(
+                value=row["fields"]["school"],
+                quote=row["fields"]["school"],
+                code=row["code"],
+            )
+        ]
+    )
     monkeypatch.setattr(benchmark, "allowed", lambda db, p: True)
     assert len(benchmark.start(engine, p["id"])) == 150
     assert benchmark.pair(engine, p["id"], 0) == "answered"

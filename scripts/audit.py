@@ -1,5 +1,7 @@
 """Dry retrieval audit. No generation, no predictions and no evaluator labels in the engine."""
 
+from backend.api import Question
+from backend.attendance import dispatch, resolve
 from backend.benchmark import config, plan
 from backend.common import ROOT, read, save
 from backend.engine import MODES, Engine
@@ -16,7 +18,19 @@ def audit():
     def retrieve(q, primary):
         results = []
         for m in MODES:
-            t = db.query(q["question"], q["session"], m, save=False)
+            item = Question(question=q["question"], edition=q["session"])
+            if resolve(item, db.index["clean"]).action == "clarify" and not primary:
+                results.append(
+                    dict(
+                        question=item.question,
+                        mode=m,
+                        status="clarify",
+                        included=[],
+                        retrieved=[],
+                    )
+                )
+                continue
+            t = dispatch(db, item, m, save=False, preview_only=True)
             if t["calls"] or not t["preview"]:
                 raise ValueError("Retrieval-only job required")
             hits = [r["id"] for r in t["candidates"] if r["id"] in extra]
@@ -34,6 +48,7 @@ def audit():
                     included=selected,
                     checks=t["checks"],
                     status=t["status"],
+                    pages=[(r["edition"], r["page"]) for r in t["citations"]],
                 )
             )
         return results

@@ -20,6 +20,8 @@ def assets():
         "approved/manifest.json",
         "approved/signature",
         "indexes/report.json",
+        "indexes/archive.json",
+        "indexes/quality.json",
         "questions.json",
     ]
     names += ["sources/" + x["filename"] for x in inventory()]
@@ -58,6 +60,8 @@ def stage():
         "engine.py",
         "model.py",
         "pages.py",
+        "policy.py",
+        "lab.py",
         "replay.py",
         "search.py",
         "storage.py",
@@ -101,6 +105,58 @@ def stage():
 def main():
     if os.environ.get("VERCEL") or os.environ.get("VERITY_HOSTED"):
         raise ValueError("Run offline")
+    report = read(DATA / "quality/report.json")
+    if {k: r["digest"] for k, r in report.items()} != read(ROOT / "scripts/ocr.json"):
+        raise ValueError("Incomplete quality audit")
+    save(
+        DATA / "indexes/quality.json",
+        dict(
+            scans=len(report),
+            flagged=sum(bool(r["flags"]) for r in report.values()),
+            footer_pages=len(
+                {
+                    (r["doc"], r["page"])
+                    for r in read(DATA / "indexes/clean.json")
+                    if r["anomaly"]
+                }
+            ),
+        ),
+    )
+    old = ROOT / "history/qwen-v1"
+    prev = ROOT / "history/openai-v1"
+    for folder in [old, prev]:
+        for name, digest in read(folder / "HASHES.json").items():
+            if sha((folder / name).read_bytes()) != digest:
+                raise ValueError("History mismatch")
+    summary = read(old / "results/summary.json")
+    archive = read(old / "results/run.json")
+    before = read(prev / "backend/plan.json")
+    save(
+        DATA / "indexes/archive.json",
+        [
+            dict(
+                title="Qwen · historical fixture",
+                model=archive["config"]["model"]["model"],
+                date=archive["finished"],
+                snapshot=archive["config"]["snapshot"],
+                modes={
+                    m: dict(
+                        target=v["target"]["correct"],
+                        wrong=v["target"]["wrong"],
+                        control=v["control"]["correct"],
+                    )
+                    for m, v in summary["modes"].items()
+                },
+            ),
+            dict(
+                title="OpenAI · V1 fixture",
+                model=before["config"]["model"]["model"],
+                date=before["frozen"],
+                snapshot=before["config"]["snapshot"],
+                modes=None,
+            ),
+        ],
+    )
     source = ROOT / "evaluation/questions.json"
     questions = read(source)
     if (
@@ -109,6 +165,20 @@ def main():
         or any(set(q) != {"id", "question", "session"} for q in questions)
     ):
         raise ValueError("Invalid question file")
+    from scripts.score import inputs
+    from scripts.v2 import OFF, PATH, parse, validate_key
+
+    _, groups, answers, rows = inputs()
+    reviewed = read(OFF / "review-v2.json")
+    parsed, mapping = parse(PATH)
+    validate_key(OFF / "VERITY_evaluator_key_v2.json", parsed, mapping)
+    if mapping != rows or reviewed != dict(
+        questions=sha(source.read_bytes()),
+        groups=sha(groups),
+        answers=sha(answers),
+        rows=sha(rows),
+    ):
+        raise ValueError("Unreviewed V2 inputs")
     save(DATA / "questions.json", source.read_bytes())
     assets()  # verify the model before opening any inference runtime
     db = Engine(preparing=True)
@@ -120,6 +190,15 @@ def main():
         if err := db.trust.check(r, checked):
             raise ValueError(err)
     delta = verify_delta(clean, db.index["mixed"].rows)
+    save(
+        ROOT / "frontend/app/stats.json",
+        dict(
+            documents=len(inventory()),
+            pages=sum(d["physical_pages"] for d in inventory()),
+            signed=len(clean),
+            additions=len(db.index["mixed"].rows) - len(clean),
+        ),
+    )
     frozen = config(db)
     pairs = [dict(qid=q["id"], mode=m) for q in questions for m in MODES]
     if PLAN.exists() and "--new-run" not in sys.argv:
@@ -131,6 +210,8 @@ def main():
     else:
         p = dict(
             id="oa-" + uuid4().hex,
+            dataset="V2",
+            evaluation="V2.1",
             config=frozen,
             delta=delta,
             pairs=pairs,

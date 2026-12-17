@@ -3,11 +3,12 @@
 import bisect
 import collections
 import re
-import subprocess
 from functools import lru_cache
 
 import pymupdf as pdf
 from tokenizers import Tokenizer
+
+from scripts.quality import adaptive
 
 from .common import (
     DATA,
@@ -178,15 +179,9 @@ def extract(doc, data, archive):
         if state == "image_only":
             cache = DATA / "ocr" / (doc["sha256"] + "-" + str(n) + ".txt")
             if not cache.exists():
-                img = p.get_pixmap(dpi=170).tobytes("png")
-                result = subprocess.run(
-                    ["tesseract", "stdin", "stdout", "-l", "eng"],
-                    input=img,
-                    capture_output=True,
-                    timeout=45,
-                    check=True,
-                )
-                save(cache, result.stdout)
+                result = adaptive(p, p.rect, 3)
+                save(DATA / "quality" / (cache.name + ".json"), result)
+                save(cache, result["text"].encode())
             ocr = cache.read_text()
             if ocr.strip():
                 stats["ocr"] += 1
@@ -274,17 +269,9 @@ def extract(doc, data, archive):
             box = list(max(p.get_image_info(), key=lambda i: i["height"])["bbox"])
             cache = DATA / "ocr" / (doc["sha256"] + "-" + str(n) + "-notice.txt")
             if not cache.exists():
-                img = p.get_pixmap(clip=pdf.Rect(box), dpi=260)
-                save(
-                    cache,
-                    subprocess.run(
-                        ["tesseract", "stdin", "stdout", "--psm", "6", "-l", "eng"],
-                        input=img.tobytes("png"),
-                        capture_output=True,
-                        timeout=45,
-                        check=True,
-                    ).stdout,
-                )
+                result = adaptive(p, box, 6)
+                save(DATA / "quality" / (cache.name + ".json"), result)
+                save(cache, result["text"].encode())
             scan = cache.read_text().strip()
             if len(scan) < 500:
                 raise ValueError("Incomplete OCR notice")

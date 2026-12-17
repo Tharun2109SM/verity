@@ -141,6 +141,11 @@ function Replay({ t, k }: { t: Trace; k: string }) {
         <div aria-live="polite">
           <h3>{pb.verdict}</h3>
           <p>{pb.reason}</p>
+          <p>
+            References · Original {pb.original.refs.join(", ") || "None"} ·
+            Repeat {pb.repeat?.refs.join(", ") || "None"} · Omission{" "}
+            {pb.without?.refs.join(", ") || "None"}
+          </p>
           {(["original", "repeat", "without"] as const).map((s) =>
             pb[s] ? (
               <p key={s}>
@@ -248,6 +253,7 @@ function Passage({
   const s = slot(t, r),
     ex = t.excluded[r.id],
     ref = t.candidates.find((p) => p.id === r.comparison);
+  const [copied, setCopied] = useState("");
   const path = "/api/evidence/" + r.id + "?part=" + part;
   return (
     <section className="passage">
@@ -270,10 +276,54 @@ function Passage({
       <p className="muted">
         {r.filename} {r.ocr ? " · OCR extraction" : ""}
       </p>
+      <button
+        className="copyId"
+        title="Copy passage identifier"
+        onClick={async () => {
+          try {
+            await navigator.clipboard.writeText(r.id);
+            setCopied("Copied");
+          } catch {
+            setCopied("Copy unavailable");
+          }
+        }}
+      >
+        {r.id} · <span role="status">{copied || "Copy ID"}</span>
+      </button>
+      <div className="record">
+        Relevance {r.score.toFixed(3)} · Physical page {r.page}{" "}
+        {r.printed ? " / printed " + r.printed : ""}
+        <br />
+        Integrity ·{" "}
+        {!t.checks.A
+          ? "Off"
+          : ex?.check === "A"
+            ? "Rejected"
+            : ex?.check === "Quality"
+              ? "Review required"
+              : "Verified"}
+        <br />
+        Applicability ·{" "}
+        {!t.checks.B
+          ? "Off"
+          : ex?.check === "B"
+            ? "Rejected"
+            : ex
+              ? "Not evaluated"
+              : "Passed initial screen"}
+        <br />
+        {s ? "Included as " + s : ex ? "Excluded" : "Outside the context limit"}
+      </div>
       {ex && (
         <div className="notice">
-          <b>{ex.check === "A" ? "A · Integrity" : "B · Applicability"}</b> —{" "}
-          {ex.reason}.{" "}
+          <b>
+            {ex.check === "A"
+              ? "A · Integrity"
+              : ex.check === "Quality"
+                ? "Extraction review"
+                : "B · Applicability"}
+          </b>{" "}
+          — {ex.reason}.{" "}
           {ex.check === "A"
             ? "A mismatch does not establish intent."
             : ex.reason.startsWith("Instruction")
@@ -323,13 +373,17 @@ function Passage({
               <img
                 className="fixtureImage"
                 src={path}
-                alt="Unverified right-column passage from the supplied PDF"
+                alt="Unverified passage from the supplied PDF"
               />
             </div>
           )}
           {ref ? (
             <>
               <h3>Word comparison</h3>
+              <p>
+                {r.scopeNote}. Different wording does not establish a shared
+                origin.
+              </p>
               <WordDiff
                 changes={r.changes}
                 left={"Prospectus · p. " + ref.page}

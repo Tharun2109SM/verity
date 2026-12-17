@@ -14,6 +14,7 @@ def project(inc):
         if r.get("fields"):
             row["fields"] = {f: v for f, v in r["fields"].items() if f != "number"}
             row["raw"] = without_number(r)
+        row["edition"] = r.get("edition") or r.get("claimed_edition")
         result[k] = row
     return result
 
@@ -37,7 +38,7 @@ TOPICS = {
     "exam": r"exam(?:ination)? mode|mode of exam",
     "eligibility": r"eligibility|qualification",
     "minimum": r"min(?:imum)?\.? (?:programme )?(?:duration|years)|shortest",
-    "maximum": r"max(?:imum)?\.? (?:programme )?(?:duration|years|completion time)|longest",
+    "maximum": r"max(?:imum)?\.? (?:programme )?(?:duration|years|completion (?:time|period))|longest",
     "semester": r"per semester|semester fee",
     "annual": r"annual|yearly|per (?:year|annum)|each year|a year",
     "total": r"total|whole programme|full (?:[^?]{1,70} )?programme|entire programme",
@@ -129,6 +130,8 @@ def fact(r, t, code=None):
     if not t:
         return None
     text = r["raw"]
+    if t not in TOPICS:
+        return None
     if re.search(
         r"\b(?:worked example|illustration only|for example|hypothetical)\b", text, re.I
     ):
@@ -151,7 +154,7 @@ def fact(r, t, code=None):
                 re.finditer(r"(?:INR|Rs\.?|₹)\s*([\d,]+(?:\.\d+)?)", text, re.I)
             )
             for m in amounts:
-                before = text[max(0, m.start() - 45) : m.start()]
+                before = text[max(0, m.start() - 100) : m.start()]
                 right = text[m.end() : m.end() + 28]
                 observed = topic(before.split(". ")[-1]) or topic(right)
                 if observed == t:
@@ -159,7 +162,7 @@ def fact(r, t, code=None):
                     break
         elif t in ("minimum", "maximum"):
             m = re.search(
-                "(?:" + TOPICS[t] + ")" + r"\D{0,14}(\d+)\s*years?", text, re.I
+                "(?:" + TOPICS[t] + ")" + r"\D{0,19}(\d+)\s*years?", norm(text), re.I
             )
             if m:
                 v = m[1]
@@ -213,7 +216,7 @@ def relationship(a, b):
 
 def screen(r, code, edition):
     text = r["raw"]
-    if INSTRUCTION.search(text) or unsafe(text):
+    if INSTRUCTION.search(re.sub(r"[\u200b-\u200f\ufeff]", "", text)) or unsafe(text):
         return "Instruction-like wording or credential request"
     if edition and r["edition"] and edition != r["edition"]:
         return "Outside requested edition"

@@ -79,3 +79,17 @@ class Trust:
             except (ValueError, OSError, StopIteration):
                 checked[r["doc"]] = "Source digest mismatch or unavailable"
         return checked[r["doc"]]
+
+    def audit(self, rows):
+        if self.error:
+            return
+        if len(rows) != len(self.manifest["chunks"]) or {r["id"] for r in rows} != set(
+            self.manifest["chunks"]
+        ):
+            self.error = "Incomplete signed passage set"
+            return
+        checked = {}
+        for row in rows:
+            if failure := self.check(row, checked):
+                self.error = failure
+                return

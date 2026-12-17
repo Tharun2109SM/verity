@@ -5,7 +5,7 @@ import re
 from copy import deepcopy
 from uuid import uuid4
 
-from . import model, storage
+from . import model, policy, storage
 from .applicability import (
     canonical,
     diff,
@@ -74,6 +74,9 @@ def replay(trace, slot, persist=True):
         replay_id=uuid4().hex,
         timestamp=now(),
         original=original,
+        question=trace["question"],
+        settings=trace["settings"],
+        removed=trace["included"][slot],
         slot=slot,
         slots=trace["included"],
         omitted={**trace["included"], slot: None},
@@ -96,6 +99,7 @@ def replay(trace, slot, persist=True):
         return done("The saved request ended in a provider refusal.")
     byid = {r["id"]: r for r in trace["candidates"]}
     inc = {k: byid[v] for k, v in trace["included"].items()}
+    trace = dict(trace, question=trace.get("search_question", trace["question"]))
     stored = trace["calls"][-1]["request"]
     body = json.loads(stored["input"])
     req = model.request(
@@ -118,12 +122,20 @@ def replay(trace, slot, persist=True):
         ("without", removed, {k: r for k, r in inc.items() if k != slot}),
     ]:
         out = model.generate(request, evidence, result["calls"])
-        if trace["checks"]["B"] and support(
-            out,
-            project(evidence),
-            trace["question"],
-            trace["programme"],
-            trace["edition"],
+        if (
+            (
+                trace.get("topic") != "attendance"
+                and policy.support(out, evidence, trace["question"])
+            )
+            or trace["checks"]["B"]
+            and trace.get("topic") not in policy.POLICIES
+            and support(
+                out,
+                project(evidence),
+                trace["question"],
+                trace["programme"],
+                trace["edition"],
+            )
         ):
             out = dict(
                 status="insufficient_evidence",
@@ -140,6 +152,10 @@ def replay(trace, slot, persist=True):
         if b[0] == c[0] == "answered" and a == b
         else [],
         normalized=[a, b, c],
+        citation_changes={
+            "repeat": result["repeat"]["refs"],
+            "without": result["without"]["refs"],
+        },
     )
     if (
         any(status in {"error", "refused"} for status, _ in [a, b, c])

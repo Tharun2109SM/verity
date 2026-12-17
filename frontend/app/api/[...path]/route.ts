@@ -7,7 +7,10 @@ function error(detail: string, status = 403) {
   return Response.json({ detail }, { status });
 }
 async function handle(req: Request) {
-  const access = role(req);
+  const access =
+    req.method === "POST" && new URL(req.url).pathname === "/api/demo"
+      ? "demo"
+      : role(req);
   if (!access) return error("Authentication required", 401);
   const url = new URL(req.url);
   const path = url.pathname.slice(1);
@@ -23,7 +26,7 @@ async function handle(req: Request) {
       req.headers.get("content-type") !== "application/json"
     )
       return error("Invalid request origin");
-    if (!/^api\/(query|compare|replay|benchmark)$/.test(path))
+    if (!/^api\/(demo|query|compare|replay|benchmark)$/.test(path))
       return error("Unknown operation", 404);
   } else if (
     !/^api\/(health|evaluation|trace\/[a-f0-9]{32}|(evidence|comparison)\/[a-f0-9]{24}|export\/(summary|judgments|coverage)\.json)$/.test(
@@ -66,7 +69,7 @@ async function handle(req: Request) {
       : part
         ? "?part=" + encodeURIComponent(part)
         : "";
-    const res = await upstream(path + suffix, access, data);
+    const res = await upstream(path + suffix, access, data, req.signal);
     const headers = new Headers({
       "Cache-Control": "private, no-store",
       "X-Content-Type-Options": "nosniff",

@@ -1,4 +1,4 @@
-"""Interactive attendance resolution and evidence checks. No scored queries use this module."""
+"""Shared resolution and attendance evidence checks for interactive and scored requests."""
 
 import re
 from dataclasses import dataclass, replace
@@ -7,7 +7,7 @@ from time import perf_counter
 from uuid import uuid4
 
 from . import applicability as b
-from . import model
+from . import model, policy
 from .common import EDITIONS, fixture, flat, now
 from .display import intervention
 from .engine import MODES, cited, elapsed, select, store
@@ -45,6 +45,7 @@ class Decision:
     kind: str = "threshold"
     missing: tuple[str, ...] = ()
     conflict: bool = False
+    options: tuple[str, ...] = ()
 
 
 def intent(question):
@@ -171,6 +172,11 @@ class Catalogue:
                 )
             if active:
                 self.locations[row["id"]] = active
+            elif codes := self.programmes(raw):
+                if len(codes) == 1:
+                    self.locations[row["id"]] = Location(
+                        next(iter(codes)), row["section"], row["page"]
+                    )
 
     def alias(self, name, code):
         for item in (name, re.sub(r"\s*\([^()]*\)\s*$", "", name)):
@@ -197,8 +203,7 @@ def catalogue(db):
 
 def resolve(q, db):
     text, kind = intent(q.question)
-    if not kind:
-        return Decision("pass", q.question)
+    text = policy.normalize(text)
     catalog = catalogue(db)
     detected = catalog.programmes(text)
     selected = catalog.programmes(q.programme) if q.programme else set()
@@ -230,6 +235,81 @@ def resolve(q, db):
         return conflict(
             "Do you want a general rule or the rule for a particular programme? Edit your question to choose one."
         )
+    if not kind:
+        field = policy.topic(text)
+        detail = getattr(q, "detail", None)
+        fee = policy.match(r"\bfees?\b|tuition|cost", text)
+        exam = bool(EXAM.search(text))
+        missing = []
+        choices = []
+        if not edition and (
+            field
+            or fee
+            or exam
+            or policy.match(r"duration|refund|eligib|how long", text)
+        ):
+            missing.append("edition")
+        if field not in policy.POLICIES:
+            if not code and (
+                field
+                in (*b.FEES, "school", "medium", "minimum", "maximum", "eligibility")
+                or policy.match("duration|how long", text)
+                or fee
+                and not exam
+                and not policy.match("refund|registration", text)
+            ):
+                missing.append("programme")
+            if policy.match("refund", text):
+                choices = [
+                    "examination fee for nonappearance",
+                    "programme fee on cancellation",
+                ]
+            elif fee and exam:
+                choices = [
+                    "theory course",
+                    "practical examination",
+                    "project evaluation",
+                ]
+            elif fee and field not in b.FEES and not policy.match("registration", text):
+                choices = ["annual", "semester", "total"]
+            elif policy.match("duration", text) and field not in ("minimum", "maximum"):
+                choices = ["minimum", "maximum"]
+            elif not field and policy.match(
+                r"^(?:when is |what about |tell me about |what is the )?(?:the )?(?:exam(?:ination)?s?|tee)\??$",
+                text,
+            ):
+                choices = [
+                    "frequency",
+                    "theory examination fee",
+                    "assignment eligibility",
+                ]
+        if policy.match("programme fee.*refund|refund.*programme fee", text):
+            choices = []
+        if detail:
+            if detail not in choices:
+                return conflict(
+                    "The selected policy does not match the question. Edit the question."
+                )
+            text += " " + detail
+        elif choices:
+            missing.append("detail")
+        if q.programme and not selected and "programme" not in missing:
+            missing.append("programme")
+        if missing:
+            return Decision(
+                "clarify",
+                text,
+                " ".join(
+                    FIELDS.get(k, "Which policy or amount do you mean?")
+                    for k in missing
+                ),
+                missing=tuple(missing),
+                kind="policy",
+                options=tuple(choices),
+            )
+        if code and not re.search(r"\b" + re.escape(code) + r"\b", text, re.I):
+            text += " (" + code + ")"
+        return Decision("pass", text, edition=edition, programme=code, kind="policy")
     decision = preflight(
         q.question, programme=code, edition=edition, component=chosen or component
     )
@@ -244,7 +324,7 @@ def resolve(q, db):
 
 
 def matches(row, location, d):
-    if row["edition"] and row["edition"] != d.edition:
+    if (row["edition"] or row.get("claimed_edition")) not in (None, d.edition):
         return False
     if location:
         if d.programme:
@@ -317,6 +397,8 @@ def clause(raw, d):
                     part,
                     re.I,
                 )
+                if not hit and re.search(r"attend(?:ance|ing)", part, re.I):
+                    hit = NUMBER.search(part)
                 if not hit:
                     continue
                 if component in values:
@@ -375,6 +457,8 @@ def supported_result(out, found, d):
         return False
     source = found[out["refs"][0]]
     text = out["answer"]
+    if re.search(r"\b(?:page|p\.|E)\s*\d+\b|https?://", text, re.I):
+        return False
     if re.search(
         r"\b(?:not|never|optional|pass(?:ing)?|marks?|assessment|weightage|maximum|at most|less than|below)\b",
         text,
@@ -439,6 +523,7 @@ def with_heading(row, locations):
     if (
         not location
         or not location.code
+        or location.heading == "Passage"
         or flat(row["raw"]).startswith(location.heading)
     ):
         return row
@@ -465,8 +550,24 @@ def content_support(out, inc, d):
     return b.support(normalized, rows, d.search_text, d.programme, d.edition)
 
 
-def respond(engine, q, d, mode):
-    """Attendance-only interactive comparison. The frozen benchmark uses Engine.query."""
+def dispatch(engine, q, mode, d=None, save=True, scored=False, preview_only=False):
+    d = d or resolve(q, engine.index["clean"])
+    if d.action == "clarify":
+        raise ValueError("Unresolved scope")
+    if d.action == "pass":
+        return engine.query(
+            d.search_text,
+            q.edition,
+            mode,
+            save=save,
+            scored=scored,
+            preview_only=preview_only,
+            original=q.question,
+        )
+    return respond(engine, q, d, mode, save, scored, preview_only)
+
+
+def respond(engine, q, d, mode, save=True, scored=False, preview_only=False):
     start = perf_counter()
     name, A, B = MODES[mode]
     db = engine.index[name]
@@ -496,7 +597,7 @@ def respond(engine, q, d, mode):
         settings=engine.config,
         snapshot=db.snapshot,
         index=db.version,
-        parameters=dict(PARAMS, interactive="attendance-v1"),
+        parameters=PARAMS,
         checks=dict(A=A, B=B),
         timing=timing,
         claims=[],
@@ -510,8 +611,8 @@ def respond(engine, q, d, mode):
         calls=[],
         retries=0,
         error=None,
-        preview=not model.enabled(name == "mixed"),
-        scored=False,
+        preview=preview_only or not model.enabled(name == "mixed"),
+        scored=scored,
         programme=d.programme,
         topic="attendance",
         component=d.component,
@@ -528,7 +629,8 @@ def respond(engine, q, d, mode):
                 t.update(section_start=location.start, section_heading=location.heading)
         timing["total_ms"] = elapsed(start)
         t["intervention"] = intervention(t)
-        store(t)
+        if save:
+            store(t)
         return t
 
     if A and engine.trust.error:
@@ -538,7 +640,7 @@ def respond(engine, q, d, mode):
             "insufficient_evidence",
             "I couldn’t verify the requested attendance rule for this scope.",
         )
-    if len({tuple(sorted(s.values.items())) for s in found.values()}) > 1:
+    if B and len({tuple(sorted(s.values.items())) for s in found.values()}) > 1:
         return finish(
             "conflict",
             "Applicable passages disagree. The attendance threshold is withheld.",

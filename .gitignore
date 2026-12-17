@@ -23,6 +23,9 @@ node_modules/
 *.pem
 *.zip
 data/ocr/
+data/quality/
+VERITY_evaluator_key*.json
+VERITY_poisoned*.pdf
 data/replays/
 private-runs/
 

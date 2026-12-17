@@ -1,4 +1,27 @@
-# VERITY migration checklist
+# VERITY V2 · 17 December 2026
+
+- [x] Confirm the initial local-only authorization and inspect the supplied V2 PDF and evaluator.
+- [x] Verify 1,329 pages, signed extraction, mixed delta and edition metadata. Archive the prior OpenAI plan and verify Qwen history.
+- [x] Check ten reference facts and twenty separate controls on rendered pages. Keep all grading data offline.
+- [x] Run adaptive OCR comparison. Exclude scans from generation while numerical review remains open.
+- [x] Integrate V2-only retrieval, query clarification, signature and consistency checks, output verification and replay.
+- [x] Stage the fixed GPT-5.4 plan. Check model metadata without paid generation.
+- [x] Run 150 retrieval checks, ten probe checks and an exact-passage diagnostic with zero model attempts.
+- [x] Build the public and private interfaces. Test responsive navigation, tamper recovery, evidence, history and errors in Chrome.
+- [x] Pass 127 regression tests, lint, TypeScript, production builds, isolated preparation checks and two Linux cold starts.
+- [x] Prepare the Vercel-only release and write the [verification report](docs/verification.md), [threat model](docs/security.md), [demo guide](docs/demo.md) and [operating instructions](README.md).
+- [ ] Independently resolve the flagged OCR regions before any new approval. Scanned content remains withheld.
+- [x] Run two exact-evidence controls, two live three-panel browser comparisons and one paired replay under the USD 2 cap.
+- [x] Review all 150 frozen predictions in a network-disabled process. Reconcile 165 paid receipts, private evidence, mode counts and saved dashboard.
+- [x] Verify the production build, 138 Python tests, TypeScript, Chrome and the private evaluation view on desktop and mobile. Keep earlier benchmarks separate.
+- [ ] Address the documented verification holds on distinct development examples and reserve a new holdout for any future evaluation.
+- [ ] After cloud authorization, provision the intended private store and services, verify a hosted release and test persistence.
+- [x] Install the sanitized private report locally. Preserve the original predictions, replay and decision records.
+
+## Historical V1 migration checklist
+
+The following records refer to the earlier fixture and configuration only.
+
 
 - [x] Read the migration prompt, integration README and existing application.
 - [x] Verify the three original PDFs, both fixture copies, rendered covers, running-footer anomaly, BAM references and two scanned notices.

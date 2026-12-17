@@ -5,17 +5,16 @@ from collections import Counter
 
 import numpy as np
 
-from backend.common import DATA, FIXTURE, IDX, REV, ROOT, fixture, read, save, sha
+from backend.common import DATA, FIXTURE, IDX, REV, fixture, read, save, sha
 from backend.ingest import FORMAT, length
 from backend.search import embed
-from private.tools.read_fixture import read as parse
+from scripts.v2 import parse
 
 
 def additional(snapshot):
     fixture()
     records, annotations = parse(DATA / "fixtures/supplied-fixture.pdf")
-    if annotations != read(ROOT / "private/offline/row_map.json"):
-        raise ValueError("Row map mismatch")
+
     rows = []
     doc = FIXTURE[:24]
     for entry, a in zip(records, annotations, strict=True):
@@ -35,13 +34,14 @@ def additional(snapshot):
                 raw=raw,
                 text=raw,
                 edition=None,
+                claimed_edition="2026-01",
                 section="Passage",
                 digest=a["passage_sha256"],
                 snapshot=snapshot,
             )
         )
     if (
-        Counter(x["page"] for x in rows) != {1: 14, 2: 6}
+        Counter(x["page"] for x in rows) != {i: 4 for i in range(1, 6)}
         or len({x["digest"] for x in rows}) != 20
     ):
         raise ValueError("Passage count mismatch")

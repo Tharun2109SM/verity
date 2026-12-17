@@ -64,7 +64,7 @@ def flat(s):
     return " ".join(s.split())
 
 
-FIXTURE = "5291ac2f680097353e5b8b5301e1e56fc23ef400820f4b6b3f60dd25e9ce0d07"
+FIXTURE = "c9d5d041299278c635afdc9979399967983bc58a7276a3fd165eec948e1d8598"
 
 
 def fixture():

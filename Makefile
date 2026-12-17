@@ -1,5 +1,5 @@
 PY = .runtime/bin/python
-.PHONY: setup verify import-kit ingest prepare init-key approve demo stage freeze build test browser linux audit preview live score history smoke
+.PHONY: setup verify import-kit ingest quality prepare init-key approve demo stage freeze build test browser linux audit preview live score history smoke
 setup:
 	uv venv --allow-existing --python 3.12 .runtime
 	uv pip install --python $(PY) -r requirements.txt pytest==9.0.2 ruff
@@ -7,12 +7,14 @@ setup:
 	npm --prefix admin ci --no-audit --no-fund
 	sh scripts/model.sh
 import-kit:
-	$(PY) -m scripts.import_kit "$(KIT)"
+	$(PY) -m scripts.v2 "$(KIT)"
 verify:
 	$(PY) -m scripts.verify "$(if $(INPUTS),$(INPUTS),data/sources)"
 	sh scripts/model.sh
 ingest:
 	$(PY) -m backend.ingest
+quality:
+	$(PY) -m scripts.quality
 prepare:
 	$(PY) -m scripts.prepare
 init-key:

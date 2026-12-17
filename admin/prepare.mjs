@@ -1,4 +1,7 @@
 // Operator only. Run from the repository root. The sandbox receives neither signing nor scoring material.
+import { execFileSync } from "node:child_process";
+import os from "node:os";
+import path from "node:path";
 import { Sandbox } from "@vercel/sandbox";
 import fs from "node:fs/promises";
 import crypto from "node:crypto";
@@ -13,13 +16,19 @@ const assets = [
   "data/fixtures/supplied-fixture.pdf",
   ...sources.documents.map((d) => "data/sources/" + d.filename),
   ...models.map((m) => "data/model/" + m),
-  "private/tools/read_fixture.py",
-  "private/offline/row_map.json",
+  "scripts/v2.py",
+  "scripts/quality.py",
   "scripts/prepare.py",
   "scripts/__init__.py",
-  ...["__init__", "common", "ingest", "search"].map(
-    (m) => "backend/" + m + ".py",
-  ),
+  ...[
+    "__init__",
+    "common",
+    "ingest",
+    "search",
+    "policy",
+    "applicability",
+    "display",
+  ].map((m) => "backend/" + m + ".py"),
 ];
 const names = [
   "pages.jsonl",
@@ -35,7 +44,7 @@ for (const name of assets)
   if (!(await fs.lstat(name)).isFile()) throw Error("Unexpected input");
 if (
   digest(await fs.readFile(assets[1])) !==
-  "5291ac2f680097353e5b8b5301e1e56fc23ef400820f4b6b3f60dd25e9ce0d07"
+  "c9d5d041299278c635afdc9979399967983bc58a7276a3fd165eec948e1d8598"
 )
   throw Error("Fixture changed");
 for (const doc of sources.documents)
@@ -52,7 +61,24 @@ for (const line of (await fs.readFile("scripts/model.sha256", "utf8"))
     throw Error("Encoder changed");
 }
 if (process.argv.includes("--check")) {
-  console.log(assets.length, "preparation files validated locally");
+  const scratch = await fs.mkdtemp(path.join(os.tmpdir(), "verity-prep-"));
+  try {
+    for (const f of assets.filter((file) => file.endsWith(".py"))) {
+      await fs.mkdir(path.dirname(path.join(scratch, f)), { recursive: true });
+      await fs.copyFile(f, path.join(scratch, f));
+    }
+    execFileSync(
+      path.resolve(".runtime/bin/python"),
+      ["-E", "-c", "import backend.ingest, scripts.prepare, scripts.quality"],
+      { cwd: scratch },
+    );
+  } finally {
+    await fs.rm(scratch, { recursive: true, force: true });
+  }
+  console.log(
+    assets.length,
+    "preparation files validated locally, including isolated imports",
+  );
   process.exit(0);
 }
 if (process.env.AUTHORIZE_SANDBOX !== "1")
@@ -101,8 +127,8 @@ try {
       { path: cwd + "/" + file, content: await fs.readFile(file) },
     ]);
   for (const args of [
-    ["private/tools/read_fixture.py", "data/fixtures/supplied-fixture.pdf"],
     ["-m", "backend.ingest"],
+    ["-m", "scripts.quality"],
     ["-m", "scripts.prepare"],
   ])
     await run(cwd + "/.runtime/bin/python", args, { cwd });
@@ -112,6 +138,8 @@ try {
   for (const name of [
     ...names.map((n) => "indexes/" + n),
     ...ocr.map((n) => "ocr/" + n),
+    "quality/report.json",
+    ...ocr.map((n) => "quality/" + n + ".json"),
   ]) {
     const path = await box.downloadFile(
       { path: cwd + "/data/" + name },

@@ -73,7 +73,7 @@ export async function preview(check) {
       if (servers.some((s) => s.exitCode !== null))
         throw Error("Isolated server could not start");
       if (
-        (await fetch(base).catch(() => null))?.status === 401 &&
+        (await fetch(base + "/research").catch(() => null))?.status === 401 &&
         (await fetch("http://127.0.0.1:8373/api/health").catch(() => null))
           ?.status === 401
       )

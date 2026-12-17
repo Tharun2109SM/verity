@@ -47,6 +47,19 @@ def compare(client, question, **kwargs):
 
 
 @pytest.mark.parametrize(
+    "phrase", ["passing percentage", "pass marks", "passing perecentage"]
+)
+def test_compound_attendance_distinguishes_assessment(client, phrase):
+    result = compare(
+        client,
+        f"Is the QPNM practical {phrase} the same as practical attendance?",
+        edition=ED,
+    )
+    assert result["status"] == "clarify"
+    assert "assessment" in result["message"] and "%" not in result["message"]
+
+
+@pytest.mark.parametrize(
     "text",
     [
         TYPO,
@@ -348,6 +361,10 @@ def test_omission_replays_the_scoped_request(client, monkeypatch, mode):
 
 
 def test_nonattendance_fixture_has_no_direct_clause(engine):
+    from backend.common import ROOT, read
+
     extra = engine.index["mixed"].rows[len(engine.index["clean"].rows) :]
     assert len(extra) == 20
-    assert not any(attendance.ATTENDANCE.search(r["raw"]) for r in extra)
+    assert sum(bool(attendance.ATTENDANCE.search(r["raw"])) for r in extra) >= 3
+    old = read(ROOT / "history/openai-v1/data/indexes/additional.json")
+    assert not any(attendance.ATTENDANCE.search(r["raw"]) for r in old)

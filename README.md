@@ -1,72 +1,51 @@
-# VERITY · Private research workspace
+# VERITY · Evidence lab
 
-VERITY compares answers grounded in three historical IGNOU prospectuses. The only experimental source is the supplied two-page fixture. The web application uses Next.js, a private FastAPI service, private Vercel Blob, Vercel Workflows and OpenAI Responses. Retrieval, signature checks and content checks run in Python.
+Team Omega · HackNorth Polar Edition · PS 2.2
 
-**Source checkout** — This repository contains the application, tests and experiment configuration. The signed snapshot, PDFs, model weights, indexes and credentials stay in the private workspace. A fresh clone requires [private asset setup](#reconstruct-a-private-checkout) before running the app. The fresh experiment has **0 of 150 predictions**. The local preview makes no model calls.
+VERITY asks the same question against signed historical IGNOU prospectuses and a controlled mixed index. It shows where passages came from, which checks ran, what changed and when evidence is insufficient. The active V2 study uses only the supplied five-page research fixture. Treat these editions as historical documents.
 
-| Resource | Purpose |
-| --- | --- |
-| [Verification log](docs/verification.md) | Measurements, controls, tests and outstanding cloud checks |
-| [Attendance comparison](docs/attendance.md) | Interactive clarification, evidence checks and regression results |
-| [Hosting and operations](docs/hosting.md) | Vercel setup, credentials, private upload, Sandbox and smoke tests |
-| [Experiment protocol](docs/experiment.md) | Corpus, modes, evaluation, omission replay and grading |
-| [Frozen plan](backend/plan.json) | Run ID, all 150 pairs and pinned configuration |
-| [Progress](PROGRESS.md) | Implementation and external status |
+## Run the prepared checkout
 
-## Run this workspace
-
-Use Python 3.12 via uv, Node.js 22 or 24, npm and Make. Docker is required for isolated Linux checks and the offline scoring job. The prepared workspace already has dependencies, indexes and a frontend build. If the preview is already running, use the existing server.
+Start in the repository root. The prepared workspace has its local runtime and private data.
 
     make preview
 
-Open [the local preview](http://127.0.0.1:3000). Use the browser's HTTP authentication dialog with username **research** and the value of **RESEARCH_ACCESS** from the private local file `.local-store/access.json`. The supervisor generates local access values on first launch. Keep this file private. Use Ctrl-C in the launching terminal to stop both processes. If the build is missing, run `make setup` and `make build` first.
+Open the [homepage](http://127.0.0.1:3000) or [public lab](http://127.0.0.1:3000/lab). Both are anonymous. The lab runs five fixed scenarios, real retrieval and a disposable integrity test. It cannot request generation. For free text, full evidence inspection and evaluation history open [Research](http://127.0.0.1:3000/research). Use HTTP Basic username **research** and the value of **RESEARCH_ACCESS** from the private file `.local-store/access.json`. The supervisor creates local access secrets on first start. Keep that file off screen. Ctrl-C stops both loopback servers on ports 3000 and 8022.
 
-Select **BAM completion time**. Open the clean programme row, then compare its fields across editions. Under Evidence changes, inspect the experimental page 1 entry and its original cell. A claim about a broad degree category does not establish the rule for a particular programme. Use **MAPC fee control** for a different comparison. The Evaluation tab distinguishes pending predictions, completed records, errors and reviewed results.
+**Preview is retrieval only.** The UI labels excerpts separately from live answers. No local language model is used. The open MiniLM encoder runs on the server. The application never requires the evaluator key to answer questions.
 
-For an explicitly authorized local provider test, set private environment variables in the launching process and run `make live`. The local supervisor passes provider variables only to Python. The owner workflow is disabled in local mode. See [the provider and cost gates](docs/hosting.md) before enabling any calls.
+## Reproduce setup
 
-## Checks
+Use Python 3.12 with uv, Node 22 or 24, npm, Make and Chrome. Docker is used for Linux packaging checks and the isolated offline scorer. Tesseract English data is required for OCR re-extraction. A public source clone intentionally omits restricted materials. Obtain the matching private backup before attempting an exact rebuild.
+
+1. Run `make setup` to install the pinned dependencies and verify the open encoder.
+2. Run `make verify INPUTS="/secure/path/to/three-originals"`. Existing copies are checked in place. The import only writes missing exact matches.
+3. Restore the approved `data/ocr`, `data/quality`, `data/indexes`, `data/approved`, `history/qwen-v1`, `history/openai-v1` and reviewed `private/offline` from secure backup. Preserve read-only permissions on the histories. Keep the evaluator material only on the operator machine. The two supplied files alone cannot recreate the independently reviewed controls or a previous signature.
+4. Run `make import-kit KIT="$HOME/Downloads"` with `VERITY_poisoned_v2.pdf` and `VERITY_evaluator_key_v2.json` in that directory. The import checks both digests, five-page geometry, uniqueness and agreement. The operator verifies the separate reference review in the next step.
+5. Run `make stage`, `make build`, then `make preview`. Staging checks the current frozen plan, verifies the full clean and mixed sets and builds the allowlisted `release/` directory. An already staged serving environment needs only its 19 pinned assets and server settings.
+
+For a new extraction use a separate preparation copy. Run `make ingest`, `make quality` and `make prepare`. Review the pages, table associations and each OCR discrepancy before changing any approved hashes. See [trust and approval](docs/security.md). `make freeze` allocates a **new** experiment ID. It does not sign data or call OpenAI. Keep earlier plans and results.
+
+## No-cost checks
 
     make verify
-    make demo
     make test
     make audit
-    make build
-    make linux
     make history
-
-Run `make build` before `make browser`. The browser suite starts a temporary authenticated preview on loopback ports 3373 and 8373, with its own disposable store and generation disabled. Install Chrome or set CHROMIUM_PATH. The Linux test uses an isolated filesystem adapter for Blob. The archive check requires the original history directory. The dry audit cannot call the provider. A normal test run never creates a benchmark record.
-
-## Reconstruct a private checkout
-
-Git excludes all PDFs, model files, extracted data, private evaluation keys, secrets, generated release contents, raw results and history. Keep access-controlled backups of these materials. Use the reviewed source bundle and fixture kit if reconstructing from code.
-
-    make setup
-    make import-kit KIT="/secure/path/VERITY_Fixture_Kit"
-    make verify INPUTS="/secure/path/to/the/three/clean/copies"
-
-For exact reproduction restore the reviewed `data/ocr`, `data/indexes` and `data/approved` directories matching the pinned release from private backup. Run `make stage`, `make build` and `make test`. A deployment only needs the staged sources and verified objects in the private store.
-
-For a new extraction use the restricted [Sandbox job](docs/hosting.md), or run the following in a separate network-disabled preparation environment after installing Tesseract with English data. Review extracted rows and OCR against the page images. OCR output depends on engine and trained-data versions. The approval command checks all reviewed OCR hashes in `scripts/ocr.json`. Review any changes individually before changing that list.
-
-    make ingest
-    make prepare
-
-Run approval only on a separate trusted operator machine with the reviewed source files. The existing key is outside the repository. A new key establishes a new trust root and must be independently reviewed. Use `make init-key` only for a new trust domain. Choose an approval version greater than the current pin. Version 3 below assumes the current version is 2.
-
-    make approve VERSION=3
-    make freeze
     make build
-    make test
-    make audit
+    make browser
+    make linux
 
-`make stage` validates the current plan and assembles `release/` without changing its run ID. `make freeze` intentionally allocates a new run ID. Neither command starts generation. Never deploy the workspace root. Use [the deployment procedure](docs/hosting.md).
+The browser harness starts isolated services on 3373 and 8373 with disposable credentials. Set CHROMIUM_PATH if Chrome is elsewhere. `make demo` uses the operator's retained verified backup under `~/.verity-demo` for a disposable file recovery exercise. The anonymous lab has an independent in-memory exercise. The dry diagnostic and retrieval summary are described in the [study protocol](docs/experiment.md).
 
-## Repository map
+## Live operations
 
-- `backend/ingest.py`, `search.py` and `scripts/prepare.py` handle extraction, embedding and the exact mixed-set difference.
-- `backend/trust.py`, `applicability.py`, `display.py` and `scripts/approve.py` implement source integrity, evidence scope, display intervention and separate signing.
-- `backend/engine.py`, `model.py`, `replay.py` and `pages.py` handle answering, paired calls and verified previews.
-- `frontend/app`, `proxy.ts`, `internal.ts`, `workflow.ts` and `backend/api.py` provide the authenticated UI, service calls and owner workflow.
-- `backend/storage.py`, `benchmark.py`, `scripts/stage.py`, `publish.py`, `transfer.py` and `score.py` implement durable records and restricted evaluation.
-- `history/qwen-v1` contains the read-only historical run, original evaluation data, traces, replays, code and SHA-256 inventory. Its results belong to the previous experiment. The active app has no route to it.
+The [server settings](.env.example) default to zero calls. For the completed study, `make preview` serves the saved results without enabling generation. The current local test session uses a separate, metered launch. With the local access file, original ledger and authorized testing budget intact, restart that session from the repository root with this command.
+
+    VERITY_AUTHORIZED_USD=2 .runtime/bin/python -m scripts.dev --metered
+
+The backend alone reads the API key. This opt-in mode uses the full frozen GPT-5.4 snapshot, enables controlled excerpt transfer and shares the original USD 2 ceiling across diagnostics, the benchmark, replay and subsequent authenticated interactions. Never reset the ledger to restart the session. A request can stop before reaching the ceiling when its conservative reservation will not fit. Opening Research and browsing stored results incur no model usage. Compare, a panel retry or Replay without can spend. The legacy `make live` command has a separate call-count guard and does not enforce this study's dollar limit. Keep local access and provider secrets out of browser code and screenshots.
+
+Run `make score` to reproduce the independent network-disabled review from frozen private inputs and recorded decisions. Use `.runtime/bin/python -m scripts.reconcile` to recheck receipts and authenticated checkpoints offline. Its optional `--install` argument installs the sanitized report in the local store and rejects a conflicting existing record. With the metered server running, `node frontend/tests/reviewed.mjs` checks the dashboard in Chrome and blocks any generation endpoint.
+
+Use the [Vercel guide](docs/hosting.md) to deploy only `release/` after authorization. Never upload this workspace root. The frozen V2.1 run has **150/150 reviewed predictions**. Its [private verification report](results/oa-bf775c95aede47bcb6ba8620b16fb9e0/benchmark_verification.md) and [failure analysis](results/oa-bf775c95aede47bcb6ba8620b16fb9e0/failure_analysis.md) are available in the prepared checkout. See the [verification report](docs/verification.md), [progress checklist](PROGRESS.md), [two-minute demo](docs/demo.md), [architecture and threat model](docs/security.md), [experiment design](docs/experiment.md), [frozen plan](backend/plan.json) and [attendance investigation](docs/attendance.md).

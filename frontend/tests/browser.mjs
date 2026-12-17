@@ -1,3 +1,4 @@
+import { testPublic } from "./public.mjs";
 import { preview } from "./preview.mjs";
 import { testAttendance } from "./attendance.mjs";
 import assert from "node:assert/strict";
@@ -7,7 +8,7 @@ const errors = [];
 await preview(async (p, base, ctx) => {
   const guest = await ctx.browser().newContext();
   for (const path of [
-    "/",
+    "/research",
     "/api/health",
     "/api/trace/" + "a".repeat(32),
     "/api/evidence/" + "a".repeat(24),
@@ -15,7 +16,9 @@ await preview(async (p, base, ctx) => {
     "/api/export/summary.json",
   ])
     assert.equal((await guest.request.get(base + path)).status(), 401);
-  p.setDefaultTimeout(12000);
+  await testPublic(guest, base);
+  await guest.close();
+  p.setDefaultTimeout(16000);
   p.on("pageerror", (e) => errors.push(e.message));
   p.on("response", (res) => {
     if (res.status() >= 400 && res.status() !== 401)
@@ -29,7 +32,7 @@ await preview(async (p, base, ctx) => {
     });
   };
   const click = async (selector) => p.locator(selector).first().click();
-  await p.goto(base);
+  await p.goto(base + "/research");
   await p.locator(".online").filter({ hasText: "Retrieval only" }).waitFor();
   assert.equal(
     (await ctx.request.post(base + "/api/query", { data: {} })).status(),
@@ -70,14 +73,19 @@ await preview(async (p, base, ctx) => {
     () => document.querySelector(".fixtureImage")?.naturalWidth > 800,
   );
   await shot("fixture");
-  await p.getByText("Inspect programme row", { exact: false }).click();
+  await p.getByText("Open compared row", { exact: false }).click();
   await p.locator(".rowimage").waitFor();
   await p.keyboard.press("Escape");
   await p.getByText("Evaluation", { exact: true }).first().click();
   await p.getByText("Awaiting generation", { exact: true }).waitFor();
   await shot("plan");
+  const experiment = p.getByLabel("Experiment", { exact: true });
+  await experiment.selectOption("0");
+  await p.locator(".histrow").first().waitFor();
+  assert.equal(await p.locator(".histrow").count(), 5);
+  await experiment.selectOption("-1");
   await p.setViewportSize({ width: 390, height: 844 });
-  await click(".logo");
+  await p.getByRole("button", { name: "Compare", exact: true }).first().click();
   await shot("mobile");
   assert.equal(
     await p.evaluate(() => document.documentElement.scrollWidth <= innerWidth),

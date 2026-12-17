@@ -38,7 +38,11 @@ def render(r, part="main"):
             return p.get_pixmap(
                 clip=clip + (-1, -1, 1, 1), matrix=pdf.Matrix(3, 3)
             ).tobytes("png")
-        return p.get_pixmap(matrix=pdf.Matrix(2.5, 2.5)).tobytes("png")
+        for zoom in (2.5, 2.0, 1.5, 1.0):
+            output = p.get_pixmap(matrix=pdf.Matrix(zoom, zoom)).tobytes("png")
+            if len(output) < 4_300_000:
+                return output
+        raise ValueError("Preview too large")
 
 
 def passage(r):

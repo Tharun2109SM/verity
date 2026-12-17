@@ -24,6 +24,8 @@ def config(db):
             f: sha((ROOT / "backend" / (f + ".py")).read_bytes())
             for f in [
                 "search",
+                "attendance",
+                "policy",
                 "engine",
                 "applicability",
                 "trust",
@@ -125,7 +127,18 @@ def pair(db, run, n):
         except storage.Duplicate:
             # Never retry a possibly billed call after a worker crash.
             return "uncertain"
-        t = db.query(q["question"], q["session"], spec["mode"], save=False, scored=True)
+        from types import SimpleNamespace
+
+        from . import attendance
+
+        item = SimpleNamespace(
+            question=q["question"],
+            edition=q["session"],
+            programme=None,
+            component=None,
+            detail=None,
+        )
+        t = attendance.dispatch(db, item, spec["mode"], save=False, scored=True)
         if t["preview"]:
             raise ValueError("Cannot checkpoint a preview")
         t.update(run=run, qid=q["id"], plan=sha(p))

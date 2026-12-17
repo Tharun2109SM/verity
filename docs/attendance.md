@@ -1,4 +1,6 @@
-# Attendance questions in Compare
+# Attendance questions in Compare · historical V1 investigation
+
+This report describes the pre-V2 fixture and earlier test counts. V2 includes targeted theory and practical attendance passages, treats MAPC as a target, shares the resolver with the benchmark and reads provider settings from the root .env only for explicit local live sessions. See [current checks](verification.md) and [setup](../README.md).
 
 Verified locally on 17 December 2026. These checks exercise the interactive app. They do not contribute to benchmark scores.
 

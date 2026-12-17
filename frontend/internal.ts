@@ -14,7 +14,12 @@ export function role(request: Request) {
   }
   return null;
 }
-export function upstream(path: string, role: string, body?: string) {
+export function upstream(
+  path: string,
+  role: string,
+  body?: string,
+  clientSignal?: AbortSignal,
+) {
   const url = process.env.BACKEND_URL,
     secret = process.env.INTERNAL_SECRET;
   if (!url || !secret || secret.length < 32)
@@ -33,7 +38,9 @@ export function upstream(path: string, role: string, body?: string) {
       Authorization: "Bearer " + secret,
       "x-verity-role": role,
     },
-    signal: AbortSignal.timeout(225000),
+    signal: clientSignal
+      ? AbortSignal.any([clientSignal, AbortSignal.timeout(225000)])
+      : AbortSignal.timeout(225000),
     cache: "no-store",
     redirect: "error",
   });

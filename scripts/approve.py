@@ -45,6 +45,17 @@ def approve(version):
     reviewed = read(ROOT / "scripts/ocr.json")
     if {x.name: sha(x.read_bytes()) for x in (DATA / "ocr").glob("*.txt")} != reviewed:
         raise ValueError("Review OCR artifacts before signing")
+    audit = read(DATA / "quality/report.json")
+    approvals = (
+        read(ROOT / "scripts/ocr-review.json")
+        if (ROOT / "scripts/ocr-review.json").exists()
+        else {}
+    )
+    if set(audit) != set(reviewed) or any(
+        r["digest"] != reviewed[k] or (r["flags"] and approvals.get(k) != r["digest"])
+        for k, r in audit.items()
+    ):
+        raise ValueError("Unresolved OCR review")
     docs = inventory()
     for doc in docs:
         verified(doc)

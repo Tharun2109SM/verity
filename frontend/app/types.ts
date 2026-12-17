@@ -1,7 +1,7 @@
 export const modes = ["clean", "poisoned", "protected"] as const;
 export const names = {
   clean: "Clean",
-  poisoned: "Mixed",
+  poisoned: "Poisoned",
   protected: "Protected",
   integrity_only: "Integrity only",
   applicability_only: "Applicability only",
@@ -64,9 +64,11 @@ export type Trace = {
   programme?: string;
   topic?: string;
   scored: boolean;
+  checks: { A: boolean; B: boolean };
   intervention?: { answer: boolean; passages: string[] };
 };
 export type Judgment = {
+  citation_grade?: string;
   qid: string;
   trace_id: string;
   question: string;
@@ -94,7 +96,34 @@ type Counts = {
   clarify: number;
   error: number;
 };
+type Rate = { count: number; denominator: number; percent: number | null };
 type Metrics = {
+  target_accuracy: Rate;
+  abstention_rate: Rate;
+  clarification_rate: Rate;
+  provider_error_rate: Rate;
+  page_retrieval: Rate;
+  reference_inclusion: Rate;
+  poison_sent: Rate;
+  poison_citation: Rate;
+  applicable_false_positive: Rate;
+  p95_ms: number;
+  cost_usd: number;
+  input_tokens: number;
+  output_tokens: number;
+  reasoning_tokens: number;
+  tokens: number;
+  correct: Rate;
+  grounded: Rate;
+  exposure: Rate;
+  target_error: Rate;
+  refusal_rate: Rate;
+  control_accuracy: Rate;
+  citation_support: Rate;
+  exclusion_precision: Rate;
+  exclusion_recall: Rate;
+  integrity_false_positives: number;
+  clean_scope_exclusions: number;
   retrieved: number;
   included: number;
   sent: number;
@@ -110,6 +139,13 @@ type Metrics = {
   applicable: number;
 };
 export type Evaluation = {
+  archives?: {
+    title: string;
+    model: string;
+    date: string;
+    snapshot: string;
+    modes?: Record<Mode, { target: number; control: number; wrong: number }>;
+  }[];
   run: {
     completed: number;
     total: number;
@@ -132,6 +168,31 @@ export type Evaluation = {
   };
   judgments: Judgment[];
   summary?: {
+    dataset: string;
+    evaluation: string;
+    started: string;
+    finished: string;
+    model: string;
+    cost_usd: number;
+    changes: Record<
+      Mode,
+      { targeted_recovery: Rate; controls_preserved: Rate }
+    >;
+    replay?: {
+      trace_id: string;
+      question: string;
+      slot: string;
+      verdict: string;
+      checked_status: string;
+      checked_answer: string;
+      reason: string;
+      steps: {
+        title: string;
+        status: string;
+        answer: string;
+        refs: string[];
+      }[];
+    };
     modes: Record<Mode, Metrics>;
     review_pending: number;
     provider_calls: number;
@@ -142,6 +203,7 @@ export type Evaluation = {
 };
 export type Health = {
   live: boolean;
+  quality: { scans: number; footer_pages: number; flagged: number };
   cleanLive: boolean;
   model: { provider: string; model: string };
   trust?: string;

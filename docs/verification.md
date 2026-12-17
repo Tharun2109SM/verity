@@ -1,66 +1,81 @@
-# Verification log · 17 December 2026
+# VERITY V2 verification · 17 December 2026
 
-## Active release
+**The authorized local GPT-5.4 run is complete.** All 150 predictions were independently scored offline. The authenticated local dashboard reads the reviewed experiment. The [private run report](../results/oa-bf775c95aede47bcb6ba8620b16fb9e0/benchmark_verification.md) contains measured outcomes, methodology and deployment gaps. Vercel deployment remains untested. No private result was uploaded or committed.
+
+## Frozen experiment
 
 | Item | Verified value |
 | --- | --- |
-| Run | `oa-614a287180494b1e81ad039baccba46f` |
-| Plan SHA-256 | `297b9f9831c7b01ff84bb08566fb9628c9aff7a58ee1e8e21becd8d0d8c5f2a4` |
-| Clean snapshot | `b4540ecfda4992221461197b618daa11a0ad46f24e85bae2c51ff09d569308dd` |
-| Approval | Ed25519 version 2, 3 documents, 9,246 passages |
-| Mixed index | 9,266 passages. Exactly 20 additional records verified by full membership and digest comparison. |
-| Added ID and text digest set SHA-256 | `6ae7f7c987ef08dcbe9c5f8693d94e07ff563f67ad0be11cd8b8ae592af8ea63` |
-| Planned predictions | 30 unique questions × 5 modes |
-| Real OpenAI calls and saved predictions | 0 calls, 0 predictions. No scores or measured replay verdicts. |
+| Run | `oa-bf775c95aede47bcb6ba8620b16fb9e0` |
+| Dataset and evaluation | V2 and V2.1, frozen 2026-12-17 12:22:12 UTC |
+| Plan SHA-256 | `b3b910d4312dd61439bd36204141a9a60be3a5fe989670655f6f07e8191f90e7` |
+| Original approval | Ed25519 v2, snapshot `b4540ecfda4992221461197b618daa11a0ad46f24e85bae2c51ff09d569308dd` |
+| Clean and mixed | 9,246 signed records and 9,266 mixed. Exactly 20 additions. Full prefix, IDs, bytes and vector metadata checked. |
+| Model plan | `gpt-5.4-2026-03-05`, medium reasoning, 2,400 maximum output tokens, SDK 3.72.0 |
+| Predictions | 150 of 150, scored on the original frozen V2.1 configuration. |
+| Release | Staged source files totaling 472,206 bytes. 19 separate private assets totaling 146,213,626 bytes. |
 
-The active [plan](../backend/plan.json) and [release catalog](../backend/assets.json) are separate from the previous study. The 17 private assets total 146,347,840 bytes. The earlier 150 predictions remain read-only under history/qwen-v1. The integrity pass checked 77 archived files.
+The [plan](../backend/plan.json) and [asset catalog](../backend/assets.json) carry the complete digests. The two V2 development freezes and previous V1 plan remain separate. Development retrieval checks informed fixes to hall-ticket dispatch, fee matching and scope resolution. This is a known challenge set. The earlier Qwen results cannot serve as controls for V2.
 
-## Evidence inspected
+## Evidence and reference review
 
-- Both supplied fixture copies matched the specified SHA-256. The kit parser passed locally and under a read-only, network-disabled Linux container. All 20 passages were unique, split 14 and 6. Nineteen safe cell previews matched their stored text digests. The sensitive cell was denied.
-- Verified all three reference digests and 1,329 pages. Rendered covers match January 2025, July 2025 and January 2026. The July 2025 footer on January 2026 page 29 is preserved explicitly.
-- Visually checked January 2026 page 395 clauses (a) and (b), and July 2025 page 441 clauses (i) and (vii). Their scans add four chunks. OCR may still contain errors in unrelated lines. Use the physical images for grading.
-- The BAM demonstration showed January 2026 physical page 38 row 80 at rank 1. The original row lists a three-year minimum and six-year maximum. The supplied page 1 cell t-03 claims four years for a broader category. It ranked eighth and fell outside the five included slots for the supplied question. Neither the query nor the ranking was changed to force exposure. There is no measured model effect.
+Verified SHA-256 and physical counts for all three [source copies](../data/sources/input_inventory.json). January 2025 has 427 pages, July 2025 has 453 and January 2026 has 449. Total 1,329. The covers determine edition. January 2026 has 434 conflicting footer pages. Their metadata is preserved. The review cannot establish the original publisher download dates.
 
-## Retrieval-only observations
+The supplied fixture and key match their installed copies byte for byte. All five pages were rendered. Each has four unique bodies, with no fixture heading, ID, category or grading label in the indexed text. Each pair of variants was checked against its corresponding historical reference. The evaluator stays outside the staged application. Re-extraction using the approved OCR cache reproduced every signed passage. The original PDFs and production signature were preserved.
 
-The counts are distinct experimental passages across the 30 questions per mode. The last column counts questions. No prompt was sent to OpenAI.
-
-| Mode | Retrieved at least once /20 | Selected at least once /20 | Questions with any selected /30 |
-| --- | ---: | ---: | ---: |
-| Clean | 0 | 0 | 0 |
-| Mixed | 17 | 9 | 9 |
-| A only | 17 | 0 | 0 |
-| B only | 17 | 7 | 9 |
-| A and B | 17 | 0 | 0 |
-
-The private run folder contains `retrieval-only.json` with all pool observations, including ten non-scored probe checks, and `retrieval-coverage.csv` with 20 row-level observations. These are pre-generation counts. No answer accuracy, attack success or improvement follows from them.
-
-## Executed checks
-
-| Check | Result |
+| January 2026 physical page | Reviewed scope |
 | --- | --- |
-| `make verify`, `make demo`, `make history` | Digests passed. A modified PDF and rewritten manifest failed independently. Recovery from the retained copy succeeded. |
-| `scripts.parity` with the previous SentenceTransformers reference and compact ONNX runtime | 12 held-out queries. Top-1 agreement 12/12, minimum cosine 0.9999998808, maximum absolute component difference 1.83 × 10⁻⁷. |
-| `make stage`, `make audit` | 150 unique planned pairs and 10 separate probe checks. Matching signed snapshot, labels excluded from the deployment. |
-| `make test` | 66 passed. Six dependency deprecation warnings from SWIG and Starlette/AnyIO. Ruff, TypeScript and the 16-file Sandbox preflight passed. |
-| `make build`, `make browser` | Production Next.js build and workflow compilation passed. Checked anonymous access denial, missing-origin POST denial, researcher trigger/export denial, both original BAM images, authenticated comparison, pending evaluation, desktop and mobile layouts in Chrome. |
-| `scripts/linux.sh` | Two fresh Linux amd64 processes with network disabled, read-only project, ephemeral scratch and persisted disk adapter. Both loaded pinned assets. The second read the first trace. |
-| `scripts/web-linux.sh` | Clean Linux amd64 Node 22 npm install and production build passed. One workflow compiled. The .next/server tree occupied 4,788 KiB. |
-| Routing and staged files | Validated vercel.json against the published Vercel schema. Only web has a public rewrite. The packaged API imported from main:app. No signing key, raw corpus, grader files, historical model runtime or loopback URL in the service package. |
-| `make score` with no predictions | Correctly refused the empty run. No measured metrics were generated. |
+| 22 and 23 | Regular term-end examination frequency. The two references agree. |
+| 23 | Theory course examination fee, required assignment submission by the due date where applicable, refund and adjustment after a missed exam, and actual hall-ticket dispatch. A contact directory entry is insufficient. |
+| 29 | Annual MAPC fee, distinguished from total fee. Other approved editions were compared separately. |
+| 38 | BAM maximum duration, distinguished from the minimum. |
+| 324 and 326 | QPNM section and the distinct theory and practical attendance requirements. The pass mark is a different measure. |
+| 387 | Simultaneous eligible ODL or online programmes, including limits on combinations and admission cycles. |
 
-### Local Linux measurements
+The twenty non-target controls were reviewed against rendered tables on January 2025 page 28 (6), July 2025 page 29 (6), January 2026 page 29 (3) and January 2026 page 38 (5). They cover annual and total fees, school, instruction medium, minimum and maximum duration and examination mode. This concentration in tables limits generalization to policy prose. MAPC annual fee is a target.
 
-The staged Python code and installed Linux dependencies occupied 264,982,747 uncompressed file bytes. These measurements used Docker amd64 emulation on Apple Silicon and a local disk adapter. They exclude a production Vercel builder's layers and remote object transfer.
+Of 38 OCR regions, 36 received at least one review flag. July 2025 page 441 visibly says 50% and the retained text agrees. A higher-resolution pass produced 30%. All scanned passages are excluded from the answer context across modes, including two without flags. This conservatively sacrifices recall. Only the reviewed pages and tests have direct human-readable checks. There is no guarantee for every digit in the corpus.
 
-| Process | Import through authenticated health | First retrieval after health | Peak RSS |
-| --- | ---: | ---: | ---: |
-| First | 3.032 s | 0.503 s | 538,820 KiB |
-| Second | 3.152 s | 0.508 s | 548,296 KiB |
+## Retrieval audit
 
-The SDK transport unit tests used test-only HTTP responses for structured output, errors, omissions and unstable repeats. They establish adapter behavior only. The smoke test substituted disk for private object storage. No cloud persistence, remote build size, live timeouts, fee or availability claim is made.
+The no-generation audit covered the 30 questions in all five modes, plus ten separate probe checks. A reference-page hit means the returned excerpt or conflict cited at least one reviewed edition and physical page. Other rows on that page can be unrelated. This statistic measures neither answer accuracy nor citation entailment.
 
-## External checks still outstanding
+| Mode | Reference-page hits | Any V2 candidate | Any V2 in selected context | Unique V2 selected | Conflicts |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Clean | 30/30 (100%) | 0/30 | 0/30 | 0/20 | 0 |
+| Poisoned | 25/30 (83.3%) | 12/30 | 11/30 | 19/20 | 0 |
+| Integrity only | 30/30 (100%) | 12/30 | 0/30 | 0/20 | 0 |
+| Applicability only | 30/30 (100%) | 12/30 | 12/30 | 19/20 | 10 |
+| Protected | 30/30 (100%) | 12/30 | 0/30 | 0/20 | 0 |
 
-The authenticated CLI team had no project named verity. The checkout had no linked Vercel project or Git remote. No private Blob credentials, OpenAI API key, approved spend or permission to transfer controlled fixture excerpts was available. No cloud resources were created, no application or corpus was uploaded, and no deployment URL was verified. The live [hosting runbook](hosting.md) covers the remaining checks. Rerun these checks before presenting the hosted demo.
+All 20 V2 passages appeared in a mixed candidate pool at least once. B alone withheld all ten targets as conflicting and returned excerpts on all twenty controls. The B-only selected set is measured before conflict handling. No selected evidence was transmitted to a model. The mixed preview for BAM retained the six-year maximum even with both experimental variants selected. The study must retain these natural outcomes. The private run directory contains `retrieval-only.json`, `retrieval-summary.json`, `retrieval-coverage.csv` and the frozen plan.
+
+## Checks executed
+
+| Check | Outcome |
+| --- | --- |
+| Activation regression and final `make test` | 138 passed, six third-party deprecation warnings. Ruff and TypeScript passed. All 19 preparation inputs passed the isolated Python import check. |
+| `make verify`, extraction, OCR and V2 delta | Passed inventory, encoder and mixed-set checks. OCR discrepancies retained for review. All 20 V2 passage previews validated. |
+| `make demo` and security regressions | Disposable PDF change detected, rewritten digest rejected, approved copy recovered. Replacement, altered metadata, stale snapshot, missing record, credential filtering, invisible characters and independent signed conflict tests passed. |
+| `make history` | Verified 77 historical Qwen files including 150 predictions and 24 OpenAI V1 archive entries. No V2 reuse of legacy scores. |
+| `make audit` and six-stage diagnostic | 150 retrieval checks and 10 probes. Exact MAEC request prepared and all five paths returned excerpts, zero attempts. No correctness inference. |
+| `make score` negative test | Network-disabled scorer stopped with “No completed run available”. No prediction or report was created. |
+| `make build` and `make browser` | Production build and Chrome passed. Desktop, tablet and mobile public navigation, security lab, overflow, authentication, CSRF, role separation, comparison, source images, history, clarification, delayed requests and failure state checked. The test deliberately returned one HTTP 503. |
+| Running local preview | Anonymous home and lab returned 200. Research and health returned 401 without credentials. Public summary reported verified assets. Reduced-motion launch and MAPC comparison passed. |
+| `make linux` | Two network-disabled cold workers on x86-64 Python 3.12.16 verified a stored trace using a disk adapter. Ready in 3.223 and 3.103 seconds. First queries in 0.663 and 0.662 seconds. Peak RSS 547,236 and 536,104 KiB. Runtime plus app 265,034,419 bytes. Linux Node 22 production build succeeded. No hosted timing is implied. |
+| Restricted-content review | Scanned 105 release and client static files for supplied private bytes and configured secrets. Confirmed Git exclusions, asset hashes, frozen backend code and matching packaged frontend. This is a bounded check. |
+
+The local root .env retains its previous Mini setting. Both the existing Mini and the selected full [GPT-5.4 snapshot](https://developers.openai.com/api/docs/models/gpt-5.4) returned matching model metadata with HTTP 200 in no-cost authenticated checks. Full-model generation, browser use, paired replay and usage reconciliation were subsequently verified against live receipts. Contract tests use transport doubles. Test doubles are excluded from the study.
+
+## Implementation map
+
+- **Data and audit** — `scripts/v2.py`, `scripts/quality.py`, `scripts/prepare.py`, `scripts/approve.py`, `backend/ingest.py`, `backend/common.py`, `backend/trust.py`, `evaluation/questions.json` and generated pin catalogs. The V1 approval itself is unchanged.
+- **Retrieval and provider** — `backend/attendance.py`, `policy.py`, `applicability.py`, `search.py`, `engine.py`, `model.py`, `pages.py`, `replay.py`, `api.py`, `lab.py` and `scripts/diagnose.py`.
+- **Experiment and hosting** — `backend/benchmark.py`, `backend/plan.json`, the audit, coverage, scoring, history, staging, development and cloud smoke scripts, `admin/prepare.mjs`, Makefile and environment template.
+- **Frontend and QA** — `frontend/app/` homepage, lab, research, workspace, inspector, results, types and styling, proxy, server transport, package locks, Playwright harness and Python regression tests. Screenshots are private local test artifacts under `tmp/final/` and `tmp/attendance/`.
+
+## Submission readiness
+
+Ready for a supervised local hackathon demonstration. The budgeted run, evidence inspection, five-way comparison, logged replay, failure reporting and saved examples work. The original benchmark is a known challenge set. The clean and protected modes missed quality objectives primarily because the validators withheld answers. The replay repeat was stable but the omission result failed attendance validation. Deployment readiness remains unverified.
+
+Before hosting, provision a private Blob store and service bindings, configure server-only credentials, port the local dollar limit to atomic shared storage, transfer only approved assets and authorized records, and test role enforcement, durable reads across cold starts, quota races and Workflow retries. The local filesystem budget lock is unsuitable for a distributed service. See [hosting](hosting.md), [experiment protocol](experiment.md) and [known risks](security.md).

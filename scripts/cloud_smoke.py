@@ -34,8 +34,19 @@ def main():
         follow_redirects=False,
         timeout=230,
     ) as client:
+        for route in ("/", "/lab"):
+            check(client.get(route).status_code == 200)
+        check(
+            client.post(
+                "/api/demo",
+                headers={"origin": origin, "X-Verity-Action": "1"},
+                json={"action": "summary"},
+            )
+            .raise_for_status()
+            .json()["verified"]
+        )
         for route in [
-            "/",
+            "/research",
             "/api/health",
             "/api/evaluation",
             "/api/evidence/" + "0" * 24,
