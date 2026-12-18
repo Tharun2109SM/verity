@@ -2,6 +2,8 @@
 
 import json
 import re
+import threading
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 import numpy as np
@@ -221,9 +223,18 @@ def verify(book, vec, source, pin=None, signature=None):
         or {r["id"]: sha(r) for r in rows[:n]} != m["records"]
     ):
         raise ValueError("Approval mismatch")
-    for d in docs:
+
+    def verify_source(d):
         if sha(source(d["digest"])) != d["digest"]:
             raise ValueError("Source digest mismatch")
+
+    if HOSTED and pin:
+        # The signed manifest and snapshot have already been checked above.
+        with ThreadPoolExecutor(max_workers=4) as pool:
+            list(pool.map(verify_source, docs))
+    else:
+        for d in docs:
+            verify_source(d)
     if len(set(r["id"] for r in rows)) != len(rows) or not all(
         approved(book, r) for r in rows[:n]
     ):
@@ -238,8 +249,24 @@ def approved(book, row):
     )
 
 
+_lab_lock = threading.Lock()
+_verified_lab = None
+
+
 def load_lab():
+    # Only the deployment-pinned cricket dataset is shared. Local verification
+    # tools must always see edits, and uploads never use this path.
+    global _verified_lab
     pin = read(PIN)
+    if not HOSTED:
+        return _load_lab(pin)
+    with _lab_lock:
+        if _verified_lab is None or _verified_lab[0] != pin:
+            _verified_lab = (pin, _load_lab(pin))
+        return _verified_lab[1]
+
+
+def _load_lab(pin):
     book = json.loads(file("index.json"))
     mat = verify(
         book,

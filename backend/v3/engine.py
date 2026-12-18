@@ -1,6 +1,7 @@
 import json
 import re
 import time
+from functools import lru_cache
 from uuid import uuid4
 
 import faiss
@@ -76,6 +77,13 @@ def similarities(mat, query):
     return scores
 
 
+@lru_cache(maxsize=4096)
+def _cricket_terms(text, clause, heading, fmt):
+    # Never retain questions or custom PDF text in the worker cache.
+    t = embedding_text(dict(text=text, clause=clause, heading=heading, format=fmt))
+    return t, frozenset(tokens(text)), frozenset(tokens(t))
+
+
 def ranking(book, mat, q, fmt):
     if fmt and re.search(r"\b(appendi(?:x|ces)|clause (?:4[1-9]|[5-9]\d))\b", q, re.I):
         return []
@@ -98,19 +106,25 @@ def ranking(book, mat, q, fmt):
             "unless",
         }
     vec = embed([q])[0]
-    scores = similarities(mat, vec)
+    # Keep original row IDs and clean/mixed boundaries when narrowing FAISS.
+    indices = [i for i, row in enumerate(book["rows"]) if row["format"] == fmt]
+    scores = similarities(mat[indices] if fmt else mat, vec)
     ranked = []
     # Body terms rare within a format are more informative than generic headings.
     import math
     from collections import Counter
 
     freq = Counter()
-    bodies = {}
-    for i, r in enumerate(book["rows"]):
-        if r["format"] == fmt:
-            bodies[i] = tokens(r["text"])
-            if i < book["count"]:
-                freq.update(bodies[i] & query)
+    passages = {}
+    for i in indices:
+        r = book["rows"][i]
+        if fmt:
+            passages[i] = _cricket_terms(r["text"], r["clause"], r["heading"], fmt)
+        else:
+            t = embedding_text(r)
+            passages[i] = (t, tokens(r["text"]), tokens(t))
+        if i < book["count"]:
+            freq.update(passages[i][1] & query)
     weights = {k: 0.065 * math.log((1 + book["count"]) / (1 + freq[k])) for k in query}
     # A format, question word or generic unit alone is not subject evidence.
     if fmt:
@@ -143,14 +157,12 @@ def ranking(book, mat, q, fmt):
             return []
         if re.search(r"\bhow (?:many|long)\b.*\b(?:last|lasts)\??$", q, re.I):
             query.discard("last")
-    for i, r in enumerate(book["rows"]):
-        if r["format"] != fmt:
-            continue
-        t = embedding_text(r)
-        terms = tokens(t)
+    for pos, i in enumerate(indices):
+        r = book["rows"][i]
+        t, body_terms, terms = passages[i]
         overlap = len(terms & query) / max(1, len(query))
-        score = float(scores[i]) + 0.42 * overlap
-        score += sum(weights[k] for k in sorted(query & bodies[i]))
+        score = float(scores[pos]) + 0.42 * overlap
+        score += sum(weights[k] for k in sorted(query & body_terms))
         if fmt:
             body = r["text"].lower()
             if (
@@ -197,7 +209,7 @@ def ranking(book, mat, q, fmt):
             phase = re.search(r"powerplay\s*([1-3])", q, re.I)
             if phase and re.search("powerplay " + phase[1], t, re.I):
                 score += 0.33
-        if score > 0.32 and (overlap or scores[i] > 0.43):
+        if score > 0.32 and (overlap or scores[pos] > 0.43):
             ranked.append((score, i))
     return sorted(ranked, reverse=True)
 

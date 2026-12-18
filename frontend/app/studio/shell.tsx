@@ -84,6 +84,8 @@ export function Studio({ children }: { children: ReactNode }) {
     }
     previous.current = path;
   }, [path]);
+  // Public retrieval only. Never persist prompts or evidence across workspaces.
+  const recent = useRef(new Map<string, Panel[]>());
   const active = useRef<AbortController | null>(null),
     image = useRef<AbortController | null>(null),
     timer = useRef<number>(0);
@@ -132,6 +134,7 @@ export function Studio({ children }: { children: ReactNode }) {
   }
   useEffect(() => {
     const ctrl = new AbortController();
+    recent.current.clear();
     openSource(corpus, ctrl.signal)
       .then((m) => {
         if (!ctrl.signal.aborted) {
@@ -162,6 +165,10 @@ export function Studio({ children }: { children: ReactNode }) {
       setCorpus("ignou");
     }
   }, []);
+  useEffect(() => {
+    if (path === "/" && manifest) router.prefetch("/compare");
+  }, [path, manifest, router]);
+
   async function submit(v = q, saved = false) {
     if (active.current) return;
     const query = v.trim();
@@ -216,8 +223,19 @@ export function Studio({ children }: { children: ReactNode }) {
     );
     wait(true);
     try {
-      const results = await compare(params, ctrl.signal, saved);
+      const expires = Number(manifest.token?.split("-")[0]) * 1000;
+      const key =
+        corpus === "cricket" && !saved && expires > Date.now()
+          ? JSON.stringify([manifest.token, manifest.snapshot, session, query])
+          : undefined;
+      const cached = key ? recent.current.get(key) : undefined;
+      const results = cached ?? (await compare(params, ctrl.signal, saved));
       if (ctrl.signal.aborted) return;
+      if (key && !cached) {
+        const cache = recent.current;
+        if (cache.size >= 8) cache.delete(cache.keys().next().value!);
+        cache.set(key, results);
+      }
       focusFormat(results[0].format);
       if (saved) {
         params.q = results[0].question;

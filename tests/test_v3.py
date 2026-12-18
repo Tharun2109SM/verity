@@ -707,3 +707,60 @@ def test_overlapping_text_retains_both_documents_and_one_vote():
         assert sum("14 days" in r["text"] for r in result["evidence"].values()) == 1
         assert {x["passage"]["doc"] for x in result["audit"]} == set(documents)
         post("clear", token=t)
+
+
+def test_hosted_cricket_cache_only_after_verification(monkeypatch):
+    monkeypatch.setattr(corpus, "HOSTED", True)
+    monkeypatch.setattr(corpus, "_verified_lab", None)
+    reads = []
+
+    def fetch(name):
+        reads.append(name)
+        return (corpus.HOME / name).read_bytes()
+
+    monkeypatch.setattr(corpus, "file", fetch)
+    first = corpus.load_lab()
+    assert len(reads) == 7
+    assert corpus.load_lab() is first and len(reads) == 7
+    pin = read(corpus.PIN)
+    monkeypatch.setattr(corpus, "read", lambda p: dict(pin, version=-1))
+    with pytest.raises(ValueError, match="Stale"):
+        corpus.load_lab()
+
+
+def test_cricket_batch_reuse_replay_and_isolation(lab, monkeypatch):
+    monkeypatch.setattr(corpus, "load_lab", lambda: lab)
+    headers = {
+        "authorization": "Bearer " + os.environ["INTERNAL_SECRET"],
+        "x-verity-role": "demo",
+    }
+    with TestClient(app) as client:
+
+        def post(op, status=200, **kw):
+            r = client.post(
+                "/api/v3", headers=headers, json={"dataset": "cricket", "op": op, **kw}
+            )
+            assert r.status_code == status, r.text[:150]
+            return r.json()
+
+        a, b = (post("open")["token"] for _ in range(2))
+        args = dict(token=a, snapshot=lab[2])
+        query = dict(
+            question="In a full 20-over T20I innings, how many overs can one bowler bowl at most?",
+            modes=list(engine.MODES),
+        )
+        results = post("compare", **args, **query)["results"]
+        assert [t["mode"] for t in results] == list(engine.MODES)
+        assert len({t["run"] for t in results}) == 5
+        assert all("request" not in t and "attempts" not in t for t in results)
+        monkeypatch.setattr(
+            engine, "ranking", lambda *a: pytest.fail("repeated search")
+        )
+        assert post("compare", **args, **query)["results"] == results
+        for trace in (results[0], results[-1]):
+            replay = dict(run=trace["run"], slot="E1")
+            assert "variant" in post("replay", **args, **replay)
+            post("replay", 400, snapshot=lab[2], token=b, **replay)
+        post("compare", 403, live=True, **args, **query)
+        post("clear", token=a)
+        post("compare", 410, **args, **query)

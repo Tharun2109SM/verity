@@ -326,6 +326,58 @@ class Session:
         self.set(key, value)
         return value
 
+    def cricket_comparison(self, book, mat, snap, formats):
+        """One signed session record for a retrieval-only comparison.
+
+        The first 30 hex digits locate the record. The final byte identifies
+        the trace within it. Neither questions nor IDs are shared across sessions.
+        """
+        x = self.x
+        modes = list(dict.fromkeys(x.modes))
+        batch = storage.mac(
+            self.prefix + "comparison",
+            [snap, engine.VERSION, engine.OPTIONS, x.question, formats, modes],
+        )[:30]
+        name = "comparison-" + batch
+        traces = self.get(name)
+        if traces is not None:
+            return traces
+        traces = []
+        for fmt in formats:
+            started = time.monotonic()
+            ranked = engine.ranking(book, mat, x.question, fmt)
+            elapsed = round(1000 * (time.monotonic() - started), 1)
+            for mode in modes:
+                trace = engine.run(
+                    book, mat, snap, x.question, fmt, mode, False, ranked
+                )
+                trace.update(run=batch + f"{len(traces):02x}", retrievalMs=elapsed)
+                traces.append(trace)
+        # Racing requests can safely compute twice (no provider calls). Keep
+        # the first immutable record, including its original timestamps.
+        self.check()
+        try:
+            storage.write(self.prefix + name, traces)
+        except storage.Duplicate:
+            traces = self.get(name)
+            if not traces:
+                raise ValueError("Comparison unavailable")
+        try:
+            self.check()
+        except HTTPException:
+            remove(self.prefix)
+            raise
+        return traces
+
+    def stored_trace(self, run):
+        if self.x.dataset == "cricket":
+            batch = self.get("comparison-" + run[:30])
+            if batch:
+                return run, next((t for t in batch if t["run"] == run), None)
+        # Live, custom and pre-upgrade runs have individual lookup records.
+        key = self.get("run-" + run)
+        return key, self.get("result-" + key) if key else None
+
     def dispatch(self):
         x = self.x
         if x.op == "clear":
@@ -478,49 +530,61 @@ class Session:
             )
             if msg:
                 return dict(clarify=msg)
-            results = []
-            for fmt in formats:
-                started = time.monotonic()
-                ranked = engine.ranking(book, mat, x.question, fmt)
-                latency = round(1000 * (time.monotonic() - started), 1)
-                for mode in dict.fromkeys(x.modes):
-                    key = sha(
-                        [
-                            snap,
-                            engine.VERSION,
-                            engine.OPTIONS,
-                            x.question,
-                            fmt,
-                            mode,
-                            x.live,
-                        ]
-                    )
-                    trace = self.once(
-                        "result-" + key,
-                        lambda: dict(
-                            engine.run(
-                                book, mat, snap, x.question, fmt, mode, x.live, ranked
+            if x.dataset == "cricket" and not x.live:
+                traces = self.cricket_comparison(book, mat, snap, formats)
+            else:
+                traces = []
+                for fmt in formats:
+                    started = time.monotonic()
+                    ranked = engine.ranking(book, mat, x.question, fmt)
+                    latency = round(1000 * (time.monotonic() - started), 1)
+                    for mode in dict.fromkeys(x.modes):
+                        key = sha(
+                            [
+                                snap,
+                                engine.VERSION,
+                                engine.OPTIONS,
+                                x.question,
+                                fmt,
+                                mode,
+                                x.live,
+                            ]
+                        )
+                        trace = self.once(
+                            "result-" + key,
+                            lambda: dict(
+                                engine.run(
+                                    book,
+                                    mat,
+                                    snap,
+                                    x.question,
+                                    fmt,
+                                    mode,
+                                    x.live,
+                                    ranked,
+                                ),
+                                retrievalMs=latency,
                             ),
-                            retrievalMs=latency,
-                        ),
-                    )
-                    self.set("run-" + trace["run"], key)
-                    if self.x.dataset == "custom" and self.get("retired-" + snap):
-                        raise ValueError("Selection changed")
-                    public = {
-                        k: v
-                        for k, v in trace.items()
-                        if k not in ("request", "preliminary", "attempts")
-                    }
-                    lookup = {r["id"]: r for r in book["rows"]}
-                    public["audit"] = [
-                        dict(e, passage=lookup[e["id"]]) for e in trace["audit"]
-                    ]
-                    results.append(public)
+                        )
+                        self.set("run-" + trace["run"], key)
+                        if self.x.dataset == "custom" and self.get("retired-" + snap):
+                            raise ValueError("Selection changed")
+                        traces.append(trace)
+            lookup = {r["id"]: r for r in book["rows"]}
+            results = []
+            for trace in traces:
+                public = {
+                    k: v
+                    for k, v in trace.items()
+                    if k not in ("request", "preliminary", "attempts")
+                }
+                public["audit"] = [
+                    dict(e, passage=lookup[e["id"]]) for e in trace["audit"]
+                ]
+                results.append(public)
             return dict(results=results)
         if x.op == "replay":
-            key = self.get("run-" + valid(x.run, 32))
-            trace = self.get("result-" + key) if key else None
+            key, trace = self.stored_trace(valid(x.run, 32))
             if not trace or trace["snapshot"] != snap:
                 raise ValueError("Run is outside this snapshot")
             if trace["live"] and not x.live:
