@@ -48,6 +48,19 @@ const samples = [
   ],
 ];
 type Comparison = { clarify?: string; results: Trace[] };
+
+function generationLabel(t: Trace) {
+  if (t.cached) return "Cached result";
+  if (t.status === "error") return "Generation failed";
+  if (!t.sent.length) return "Local decision";
+  return "Live GPT";
+}
+
+function comparisonLabel(results: Trace[]) {
+  if (!results[0].live) return "Retrieval only · FAISS";
+  return [...new Set(results.map(generationLabel))].join(" · ");
+}
+
 type Replay = {
   state: string;
   control?: { answer: string };
@@ -666,9 +679,7 @@ function Desk({
                     <div className="eyebrow" id="lab-results" tabIndex={-1}>
                       {saved
                         ? "Saved retrieval experiment · Historical"
-                        : results[0].live
-                          ? "Live GPT"
-                          : "Retrieval only · FAISS"}{" "}
+                        : comparisonLabel(results)}{" "}
                       / {results[0].question}
                     </div>
                     {Array.from(new Set(results.map((r) => r.format))).map(
@@ -707,6 +718,7 @@ function Desk({
                                   )}
                                   <p>{t.answer}</p>
                                   <small>
+                                    {t.live && generationLabel(t) + " · "}
                                     {t.status.replaceAll("_", " ")} · {t.origin}{" "}
                                     · {(t.ms + (t.retrievalMs || 0)).toFixed(1)}{" "}
                                     ms
@@ -788,7 +800,8 @@ function Desk({
                   {saved
                     ? "Saved example · Replay unavailable"
                     : inspect.live
-                      ? "Live generation · Replays can use up to two paid API calls"
+                      ? generationLabel(inspect) +
+                        " · Replays can use up to two paid API calls"
                       : "Local retrieval · Free replay"}
                 </p>
                 <p>{inspect.question}</p>

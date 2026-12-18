@@ -177,6 +177,16 @@ try {
   await button("Q16 · Powerplay").click();
   const target = await ask(all);
   assert.deepEqual(target.map(pages), [[47], [17], [47], [17, 47], [47]]);
+  await q.fill("How long does the Powerplay last in a full T20I match?");
+  const paraphrase = await ask(all);
+  for (const i of [0, 2, 4]) {
+    const t = paraphrase[i];
+    assert.equal(t.evidence[t.refs[0]].clause, "28.7.2");
+    assert.deepEqual(pages(t), [47]);
+    assert.match(t.answer, /first 6 overs/);
+  }
+  await image(cards.last().locator(".cite"), 47);
+  await review("Source outside the allow-list", "paraphrase-source");
   const current = await report();
   assert.deepEqual(current, initial);
   await p.evaluate(() => scrollTo(0, 0));
@@ -230,18 +240,28 @@ try {
       (t) => t.answer.includes("two overs") && pages(t)[0] === 23,
     ),
   );
-  await q.fill("How many overs can one bowler bowl?");
-  assert(
-    (await act("compare", () => p.locator(".ask button").click())).clarify,
-  );
-  await p.locator(".desk [role=alert]").waitFor();
-  assert.equal(await cards.count(), 0);
-  await q.fill("What color is the captain’s car in this ODI?");
-  assert(
-    (await ask([...first, all[4]])).every(
-      (t) => t.status === "insufficient_evidence",
-    ),
-  );
+  for (const ambiguous of [
+    "How many overs can one bowler bowl?",
+    "How many overs are in an innings?",
+  ]) {
+    await q.fill(ambiguous);
+    assert(
+      (await act("compare", () => p.locator(".ask button").click())).clarify,
+    );
+    await p.locator(".desk [role=alert]").waitFor();
+    assert.equal(await cards.count(), 0);
+  }
+  for (const unsupported of [
+    "What color is the captain’s car in this ODI?",
+    "Who won the 2024 T20 World Cup final?",
+  ]) {
+    await q.fill(unsupported);
+    assert(
+      (await ask([...first, all[4]])).every(
+        (t) => t.status === "insufficient_evidence" && !t.refs.length,
+      ),
+    );
+  }
   assert.deepEqual(await report(), initial);
   await p.setViewportSize({ width: 390, height: 844 });
   assert(

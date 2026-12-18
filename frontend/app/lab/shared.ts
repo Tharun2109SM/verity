@@ -29,6 +29,7 @@ export type Trace = {
   claims?: { value: string; unit: string; quote: string }[];
   supported?: boolean;
   live: boolean;
+  cached?: boolean;
   origin: string;
   status: string;
   answer: string;

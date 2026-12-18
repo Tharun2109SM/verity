@@ -165,9 +165,6 @@ export function Studio({ children }: { children: ReactNode }) {
       setCorpus("ignou");
     }
   }, []);
-  useEffect(() => {
-    if (path === "/" && manifest) router.prefetch("/compare");
-  }, [path, manifest, router]);
 
   async function submit(v = q, saved = false) {
     if (active.current) return;
@@ -182,6 +179,8 @@ export function Studio({ children }: { children: ReactNode }) {
       problem("Enter a question between 2 and 500 characters.");
       return;
     }
+    // Load the comparison and its warning styles while the search is running.
+    if (path === "/") router.prefetch("/compare");
     reset();
     setQ(query);
     const ctrl = new AbortController();

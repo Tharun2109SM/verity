@@ -307,3 +307,162 @@ def test_preview_rejects_wrong_document_page_and_passage(lab):
             response = client.post("/api/v3", json=request | edit)
             assert response.status_code == 400
             assert response.json()["detail"] == "Passage not in this snapshot"
+
+
+@pytest.mark.parametrize(
+    "question,clause,page,phrase",
+    [
+        (
+            "How long does the Powerplay last in a full T20I match?",
+            "28.7.2",
+            47,
+            "first 6 overs",
+        ),
+        (
+            "What is the duration of the opening Powerplay in T20 cricket?",
+            "28.7.2",
+            47,
+            "first 6 overs",
+        ),
+        (
+            "How many overs are covered by the initial fielding restrictions in a standard T20I?",
+            "28.7.2",
+            47,
+            "first 6 overs",
+        ),
+        (
+            "In a full T20I, how many overs can one bowler deliver?",
+            "13.9.1",
+            23,
+            "four (4) overs",
+        ),
+        (
+            "If a T20I is reduced to eight overs, how many overs can one bowler bowl?",
+            "13.9.3",
+            23,
+            "two overs",
+        ),
+        (
+            "What is the standard T20I innings break?",
+            "11.2.1",
+            18,
+            "15-minute interval",
+        ),
+        ("How many overs can a bowler bowl in a full ODI?", "13.9.1", 23, "10 overs"),
+        (
+            "How many overs are in the opening Powerplay of a full 20-over T20I innings?",
+            "28.7.2",
+            47,
+            "first 6 overs",
+        ),
+        (
+            "How long is the power-play in a T20 international?",
+            "28.7.2",
+            47,
+            "first 6 overs",
+        ),
+    ],
+)
+def test_free_text_cricket_evidence(lab, question, clause, page, phrase):
+    from pypdf import PdfReader
+
+    from backend.common import DATA
+    from scripts.v3_documents import normalized
+
+    book, mat, snapshot = lab
+    (fmt,), problem = engine.formats(question, "All")
+    assert not problem
+    ranked = engine.ranking(book, mat, question, fmt)
+    for mode in engine.MODES:
+        t = engine.run(book, mat, snapshot, question, fmt, mode, ranked=ranked)
+        assert t["refs"] and not t["sent"]
+        if mode in ("Clean", "Integrity only", "Protected"):
+            assert t["status"] == "excerpt" and phrase in t["answer"]
+            lead = t["evidence"][t["refs"][0]]
+            assert (lead["clause"], lead["page"]) == (clause, page)
+            assert all(corpus.approved(book, r) for r in t["evidence"].values())
+        for ref in t["refs"]:
+            r = t["evidence"][ref]
+            assert r["format"] == fmt
+            pdf = PdfReader(DATA / "v3" / (r["doc"] + ".pdf"))
+            assert normalized(r["text"]) in normalized(
+                pdf.pages[r["page"] - 1].extract_text()
+            )
+
+
+def test_free_text_scope_and_missing_measure(lab):
+    book, mat, snapshot = lab
+    formats, problem = engine.formats("How many overs are in an innings?", "All")
+    assert not formats and "Which format" in problem
+    for q in [
+        "Who won the 2024 T20 World Cup final?",
+        "What is the duration of the T20I powerplay in minutes?",
+        "How long is the Powerplay in a shortened T20I?",
+        "How many overs can a bowler bowl in a Test?",
+    ]:
+        fmt = engine.formats(q, "All")[0][0]
+        ranked = engine.ranking(book, mat, q, fmt)
+        for mode in engine.MODES:
+            t = engine.run(
+                book,
+                mat,
+                snapshot,
+                q,
+                fmt,
+                mode,
+                True,
+                ranked,
+                invoke=lambda *_: pytest.fail("unsupported query reached provider"),
+            )
+            assert t["status"] == "insufficient_evidence"
+            assert not t["sent"] and not t["refs"]
+
+
+def test_private_compare_requires_consent_and_marks_cached_failure(lab, monkeypatch):
+    import os
+
+    from fastapi.testclient import TestClient
+
+    from backend.api import app
+
+    calls = []
+
+    def timeout(req, kind):
+        calls.append(kind)
+        raise TimeoutError
+
+    monkeypatch.setattr(routes.provider, "enabled", lambda: True)
+    monkeypatch.setattr(routes.provider, "call", timeout)
+    with TestClient(
+        app,
+        headers={
+            "authorization": "Bearer " + os.environ["INTERNAL_SECRET"],
+            "x-verity-role": "research",
+        },
+    ) as client:
+
+        def post(**kwargs):
+            return client.post("/api/v3", json=dict(dataset="cricket", **kwargs))
+
+        session = post(op="open").json()
+        assert session["live"] and session["private"]
+        request = dict(
+            op="compare",
+            snapshot=lab[2],
+            token=session["token"],
+            question="How long does the Powerplay last in a full T20I match?",
+            modes=["Protected"],
+            live=True,
+        )
+        assert post(**request).status_code == 403
+        request["consent"] = True
+        client.headers["x-verity-role"] = "demo"
+        assert post(**request).status_code == 403
+        assert not calls
+        client.headers["x-verity-role"] = "research"
+        first = post(**request).json()["results"][0]
+        second = post(**request).json()["results"][0]
+        assert first["status"] == "error" and not first["refs"]
+        assert first["origin"] == "provider" and not first.get("cached")
+        assert second == dict(first, cached=True)
+        assert calls == ["answer"]

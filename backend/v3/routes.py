@@ -312,10 +312,11 @@ class Session:
         vec = storage.get(self.prefix + "vec-" + s)
         return book, corpus.verify(book, vec, self.raw), s
 
-    def once(self, key, fn):
+    def once(self, key, fn, *, mark_cached=False):
         old = self.get(key)
         if old:
-            return old
+            # Report a cache hit only on this response. Keep the signed trace intact.
+            return dict(old, cached=True) if mark_cached else old
         try:
             storage.put(self.prefix + "claim-" + key, b"1")
         except storage.Duplicate:
@@ -565,6 +566,7 @@ class Session:
                                 ),
                                 retrievalMs=latency,
                             ),
+                            mark_cached=x.live,
                         )
                         self.set("run-" + trace["run"], key)
                         if self.x.dataset == "custom" and self.get("retired-" + snap):
