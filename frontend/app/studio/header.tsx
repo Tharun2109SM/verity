@@ -1,7 +1,48 @@
 "use client";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import Link from "next/link";
-import { ArrowUpRight, Layers, ChevronDown, Menu, X } from "lucide-react";
+import {
+  ArrowUpRight,
+  Layers,
+  ChevronDown,
+  Menu,
+  Moon,
+  Sun,
+  X,
+} from "lucide-react";
+
+function ThemeToggle() {
+  const [dark, setDark] = useState(false);
+  useEffect(() => {
+    setDark(document.documentElement.dataset.theme === "dark");
+  }, []);
+
+  function toggleTheme() {
+    const root = document.documentElement;
+    const next = root.dataset.theme !== "dark";
+    root.dataset.theme = next ? "dark" : "light";
+    setDark(next);
+    try {
+      localStorage.setItem("verity-theme", root.dataset.theme);
+    } catch {
+      // The current page still works when storage is disabled.
+    }
+  }
+
+  return (
+    <button
+      type="button"
+      className="theme-key"
+      aria-label="Dark mode"
+      aria-pressed={dark}
+      title={dark ? "Use light mode" : "Use dark mode"}
+      onClick={toggleTheme}
+    >
+      <Moon size={21} aria-hidden />
+      <Sun size={22} aria-hidden />
+    </button>
+  );
+}
 
 export function Header({
   active,
@@ -143,6 +184,7 @@ export function Header({
           </Link>
         )}
       </nav>
+      <ThemeToggle />
     </header>
   );
 }

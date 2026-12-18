@@ -1,0 +1,143 @@
+.lab-head .theme-key {
+  grid-area: 1 / -2;
+  display: grid;
+  place-items: center;
+  background: var(--surface);
+  color: var(--ink);
+  outline-offset: -5px;
+}
+.lab-head .theme-key:hover {
+  background: var(--lift);
+}
+html:not([data-theme="dark"]) .theme-key .lucide-sun,
+html[data-theme="dark"] .theme-key .lucide-moon {
+  display: none;
+}
+@media (max-width: 930px) {
+  .lab-head .theme-key {
+    grid-column: 3;
+  }
+}
+@media (max-width: 360px) {
+  .lab-head .wordmark {
+    padding-left: 8px;
+  }
+  .lab-head .wordmark strong {
+    font-size: 24px;
+  }
+}
+html[data-theme="dark"] {
+  color-scheme: dark;
+  --paper: #000;
+  --surface: #000;
+  --ink: #faf9f5;
+  --inverse: #000;
+  --muted: #b5b8b6;
+  --rule: #ffffff38;
+  --nav-rule: var(--rule);
+  --green: var(--mint);
+  --lift: #bbacff26;
+  --poisoned: #ff7447;
+  --chart-correct: var(--clean);
+  --protected: #1c419e;
+  background: var(--paper);
+}
+[data-theme="dark"] ::selection {
+  color: #000;
+  background: var(--clean);
+}
+[data-theme="dark"] .lab-head {
+  box-shadow: 0 1px var(--rule);
+}
+[data-theme="dark"] .lab-head .dataset,
+[data-theme="dark"] .collection,
+[data-theme="dark"] .source-strip,
+[data-theme="dark"] .v3 .inventory {
+  background: #03160e;
+  color: var(--ink);
+  box-shadow: inset 0 0 0 1px #8ac9ac40;
+}
+[data-theme="dark"] .lab-head nav > :hover {
+  background: var(--lift);
+}
+[data-theme="dark"] .lab-head nav [aria-current],
+[data-theme="dark"] .lab-head nav .custom-cell,
+[data-theme="dark"] .lab-head .menu-key,
+[data-theme="dark"] :is(a, button).split span + span,
+[data-theme="dark"] .source-strip > button,
+[data-theme="dark"] .source-paper mark,
+[data-theme="dark"] .mode-panel:not([data-mode="Protected"]),
+[data-theme="dark"] .st-metrics section + section,
+[data-theme="dark"] .st-segments :is([aria-current], [aria-pressed="true"]),
+[data-theme="dark"] .st-pipes button[aria-pressed="true"],
+[data-theme="dark"] .st-pipes [aria-pressed="true"] .st-tech,
+[data-theme="dark"] :is(.st-alert, .st-toast, .notice, .warn, del, ins),
+[data-theme="dark"] .v3 .desk .split span + span,
+[data-theme="dark"]
+  :is(.home, .lab, .shell, .drawer)
+  :is(.toolnav, .modeSelect, nav, .passagelist, .parts, .tabs, .controls)
+  :is(button[aria-pressed="true"], .active),
+[data-theme="dark"] :is(.shell, .lab) .panel:not(.protected),
+[data-theme="dark"] .shell .source.fixture:hover,
+[data-theme="dark"] .v3 :is(.drop, [role="alert"], .upload-diff article) {
+  color: var(--print);
+}
+[data-theme="dark"] .lab-head nav [aria-current]:hover,
+[data-theme="dark"] .lab-head nav .custom-cell:hover {
+  background: #d2caff;
+}
+[data-theme="dark"] .question-entry {
+  box-shadow: inset 0 0 0 1px var(--rule);
+  border-color: var(--nav-active);
+}
+[data-theme="dark"] .question-entry:focus-within {
+  outline-color: var(--nav-active);
+}
+[data-theme="dark"]
+  :is(
+    .st-field,
+    .st-btn.light,
+    .st-box,
+    .st-sheet,
+    .st-fold-content,
+    .st-pipes button,
+    .st-segments,
+    .st-modal,
+    .st-plot,
+    .source-paper,
+    .st-over,
+    .st-predictions
+  ) {
+  box-shadow: inset 0 0 0 1px var(--rule);
+}
+[data-theme="dark"] .st-overlay,
+[data-theme="dark"] dialog::backdrop {
+  background: #000c;
+}
+[data-theme="dark"] .st-tag[data-tone="alert"] {
+  color: #ff9573;
+}
+[data-theme="dark"] .st-tag[data-tone="green"] {
+  color: var(--mint);
+}
+[data-theme="dark"] .st-matrix tr:hover :is(th, td):not(thead *),
+[data-theme="dark"] .st-ledger tr:hover :is(th, td):not(thead *) {
+  background: var(--lift);
+}
+[data-theme="dark"] .st-plot .recharts-cartesian-axis-tick-value {
+  fill: var(--muted);
+}
+[data-theme="dark"] .st-plot .recharts-cartesian-grid line {
+  stroke: var(--rule);
+}
+[data-theme="dark"] .st-plot .recharts-default-tooltip {
+  color: var(--print);
+}
+
+[data-theme="dark"] .v3 .drop .target:hover,
+[data-theme="dark"] .v3 .over .target {
+  color: var(--ink);
+}
+[data-theme="dark"] .theme-key:focus-visible {
+  outline-color: var(--nav-active);
+}

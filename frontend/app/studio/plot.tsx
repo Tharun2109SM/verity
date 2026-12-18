@@ -54,7 +54,7 @@ export default function Plot({ report }: { report: Report }) {
           <Tooltip cursor={{ fill: "#b48a3a0d" }} isAnimationActive={false} />
           <Bar
             dataKey="Correct"
-            fill="#122d73"
+            fill="var(--chart-correct, #122d73)"
             barSize={10}
             isAnimationActive={false}
           />

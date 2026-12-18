@@ -7,6 +7,7 @@ import "lenis/dist/lenis.css";
 import "./studio/paper.css";
 import "./studio/research.css";
 import "./studio/records.css";
+import "./studio/theme.css";
 import { ScrollController } from "./studio/scroll";
 export const metadata = {
   title: "VERITY · Document security lab",
@@ -15,7 +16,19 @@ export const metadata = {
 };
 export default function Layout({ children }: { children: React.ReactNode }) {
   return (
-    <html lang="en" className={GeistSans.variable + " " + GeistMono.variable}>
+    <html
+      suppressHydrationWarning
+      lang="en"
+      className={GeistSans.variable + " " + GeistMono.variable}
+    >
+      <head>
+        {/* Apply the saved preference before paint, including on direct links. */}
+        <script
+          dangerouslySetInnerHTML={{
+            __html: `try { if (localStorage.getItem("verity-theme") === "dark") document.documentElement.dataset.theme = "dark" } catch {}`,
+          }}
+        />
+      </head>
       <body>
         <ScrollController />
         {children}

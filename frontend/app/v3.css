@@ -117,7 +117,7 @@
 }
 .v3 .target:hover,
 .v3 .over .target {
-  background: white;
+  background: var(--surface);
 }
 .v3 .fileRow,
 .v3 .record,
@@ -167,7 +167,7 @@
 .v3 .inventory {
   padding: 14px 22px;
   background: var(--ink);
-  color: white;
+  color: var(--inverse);
 }
 .v3 .inventory summary span {
   color: var(--mint);
@@ -211,7 +211,7 @@
 .v3 .desk textarea:not(.question-field) {
   border: 1px solid var(--muted);
   padding: 10px 14px;
-  background: white;
+  background: var(--surface);
   min-width: 0;
   max-width: 100%;
   text-overflow: ellipsis;
@@ -274,7 +274,7 @@
   width: min(94vw, 980px);
   overflow: auto;
   padding: clamp(16px, 2.5vw, 42px);
-  background: white;
+  background: var(--surface);
   color: var(--ink);
   border: 0;
   animation: appear 0.25s var(--ease-out);
@@ -284,7 +284,7 @@
   position: sticky;
   top: 0;
   background: var(--ink);
-  color: white;
+  color: var(--inverse);
   outline-color: var(--ink);
   min-width: 44px;
   justify-content: center;
@@ -326,7 +326,7 @@
   font: inherit;
   letter-spacing: inherit;
   color: var(--ink);
-  background: white;
+  background: var(--surface);
   border-bottom: 1px solid var(--rule);
 }
 .v3 th:first-child {
@@ -343,7 +343,7 @@
 }
 .v3 thead th {
   background: var(--ink);
-  color: white;
+  color: var(--inverse);
   text-transform: none;
   font-weight: 500;
 }

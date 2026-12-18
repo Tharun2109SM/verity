@@ -8,7 +8,7 @@ const layers = [
 const outline = "M0 0H246L280 34V200H0Z";
 
 function Sheet({ index }: { index: number }) {
-  const ink = index === 2 ? "var(--white)" : "var(--ink)";
+  const ink = index === 2 ? "var(--white)" : "var(--print)";
   return (
     <g transform={`translate(0 ${index * 84})`}>
       <g transform="matrix(.93 .375 -.88 .45 190 12)">
@@ -23,11 +23,11 @@ function Sheet({ index }: { index: number }) {
         </g>
         <path
           d="M22 119H211V140H22Z"
-          fill={index === 1 ? "var(--ink)" : "var(--passage)"}
+          fill={index === 1 ? "var(--print)" : "var(--passage)"}
         />
         <path
           d="M28 127H100V132H28Z M106 127H150V132H106Z M156 127H203V132H156Z"
-          fill={index === 1 ? "var(--white)" : "var(--ink)"}
+          fill={index === 1 ? "var(--white)" : "var(--print)"}
         />
       </g>
       <path d="M370 143L409 90H502" stroke="var(--ink)" fill="none" />

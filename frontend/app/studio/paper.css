@@ -23,6 +23,8 @@
   --green: #125442;
   --muted: #48594f;
   --surface: white;
+  --inverse: white;
+  --print: #071b12;
   --lift: #eeeee9;
   color-scheme: light;
 }
@@ -94,11 +96,11 @@ body :focus-visible {
   top: -100px;
   padding: 12px 18px;
   background: var(--ink);
-  color: white;
+  color: var(--inverse);
 }
 .st-skip:focus {
   top: 10px;
-  color: white;
+  color: var(--inverse);
 }
 .st-wrap {
   margin-inline: auto;
@@ -106,13 +108,13 @@ body :focus-visible {
 }
 .lab-head {
   display: grid;
-  grid-template-columns: 326fr 116fr 151fr 151fr 166fr 290fr 240fr;
+  grid-template-columns: 326fr 116fr 151fr 151fr 166fr 290fr 240fr var(--head);
   position: sticky;
   top: 0;
   z-index: 40;
   width: 100%;
   height: var(--head);
-  background: white;
+  background: var(--surface);
   border: 0;
   backdrop-filter: none;
   font: 500 clamp(14px, 1.11vw, 19px)/1.1 var(--sans);
@@ -132,7 +134,7 @@ body :focus-visible {
   min-width: 0;
   transition: background-color 0.17s;
   color: var(--ink);
-  background: white;
+  background: var(--surface);
   border: 0;
   border-right: 1px solid var(--nav-rule);
   margin: 0;
@@ -180,7 +182,7 @@ body :focus-visible {
 .lab-head .dataset {
   grid-area: 1/6;
   background: var(--ink);
-  color: white;
+  color: var(--inverse);
   position: relative;
 }
 .lab-head select,
@@ -204,7 +206,7 @@ body :focus-visible {
 }
 .lab-head option {
   color: var(--ink);
-  background: white;
+  background: var(--surface);
 }
 .lab-head svg,
 .plain-select svg {
@@ -254,7 +256,7 @@ body :focus-visible {
   padding: 0;
   gap: 0;
   background: var(--ink);
-  color: white;
+  color: var(--inverse);
   min-height: 54px;
   border: 0;
   min-width: 228px;
@@ -305,7 +307,7 @@ body :focus-visible {
   background: transparent;
 }
 .lab-switch span {
-  background: var(--white);
+  background: var(--surface);
   box-shadow: inset 0 0 0 1px var(--ink);
   width: 33px;
   height: 18px;
@@ -329,7 +331,7 @@ body :focus-visible {
 }
 .lab-switch[aria-checked="true"] span:before {
   transform: translateX(15px);
-  background: white;
+  background: var(--surface);
 }
 .plain-select {
   margin-left: auto;
@@ -471,7 +473,7 @@ body :focus-visible {
     );
   gap: clamp(14px, 1.6vw, 34px);
   background: var(--ink);
-  color: white;
+  color: var(--inverse);
   padding: clamp(24px, 2.08vw, 40px)
     max(var(--gutter), calc((100vw - 1990px) / 2));
   outline-offset: -5px;
@@ -500,7 +502,7 @@ body :focus-visible {
 }
 .source-paper {
   color: var(--ink);
-  background: white;
+  background: var(--surface);
   display: flex;
   flex-direction: column;
   justify-content: center;
@@ -610,7 +612,7 @@ body :focus-visible {
     --head: 60px;
   }
   .lab-head {
-    grid-template-columns: 1fr minmax(165px, 30vw) var(--head);
+    grid-template-columns: 1fr minmax(165px, 30vw) var(--head) var(--head);
   }
   .lab-head .wordmark {
     padding-left: var(--gutter);
@@ -643,7 +645,7 @@ body :focus-visible {
     right: 0;
     overflow: auto;
     max-height: calc(100dvh - var(--head));
-    background: white;
+    background: var(--surface);
     animation: menu-in 0.16s var(--ease-out);
     border-bottom: 1px solid var(--ink);
   }
@@ -685,7 +687,7 @@ body :focus-visible {
     --head: 56px;
   }
   .lab-head {
-    grid-template-columns: 1fr 44% 54px;
+    grid-template-columns: 1fr minmax(136px, 40%) 44px 44px;
   }
   .lab-head .wordmark span {
     display: none;
@@ -890,13 +892,13 @@ body {
 }
 .atelier .st-btn,
 .st-modal .st-btn {
-  color: white;
+  color: var(--inverse);
   outline-color: var(--ink);
 }
 .st-btn.light,
 .atelier .st-btn.light {
   color: var(--ink);
-  background: white;
+  background: var(--surface);
 }
 .st-tag[data-tone="alert"] {
   color: #84220a;
@@ -936,7 +938,7 @@ dialog::backdrop {
   z-index: 71;
   inset: 0;
   margin: auto;
-  background: white;
+  background: var(--surface);
   width: min(1000px, 94vw);
   height: fit-content;
   max-height: 92dvh;
@@ -1040,7 +1042,7 @@ dialog::backdrop {
   gap: clamp(16px, 1.55vw, 32px);
   align-items: center;
   padding: 16px 16px 16px clamp(20px, 1.82vw, 36px);
-  background: var(--white);
+  background: var(--surface);
   border-bottom: 2px solid var(--ink);
 }
 .question-entry > svg {
@@ -1136,7 +1138,7 @@ textarea.question-field,
 }
 .collection {
   background: var(--ink);
-  color: white;
+  color: var(--inverse);
   padding-block: clamp(30px, 3.4vw, 80px);
 }
 .collection h2 {
@@ -1147,7 +1149,7 @@ textarea.question-field,
   color: var(--mint);
 }
 .collection .split {
-  background: white;
+  background: var(--surface);
   color: var(--ink);
   outline-color: white;
 }
@@ -1362,7 +1364,7 @@ textarea.question-field,
   display: inline-flex;
   align-items: stretch;
   justify-content: space-between;
-  color: white;
+  color: var(--inverse);
   min-height: 54px;
   gap: 0;
 }

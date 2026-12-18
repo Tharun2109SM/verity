@@ -120,7 +120,7 @@
     .statline,
     .source
   ) {
-  background: white;
+  background: var(--surface);
   color: var(--ink);
 }
 :is(.home, .lab, .shell, .drawer) :is(.notice, .warn) {
@@ -130,7 +130,7 @@
 :is(.home, .lab, .shell, .drawer)
   :is(.action, .primary, .quiet, .outline, .action:hover, .primary:hover) {
   background: var(--ink);
-  color: white;
+  color: var(--inverse);
   padding-inline: 18px;
   font-weight: 500;
   outline-color: var(--ink);
@@ -146,7 +146,7 @@
 :is(.home, .lab) header,
 body > header:has(.top),
 .shell.top {
-  background: white;
+  background: var(--surface);
   backdrop-filter: none;
 }
 :is(.home, .lab, .shell) .wordmark {
@@ -221,7 +221,7 @@ body > header:has(.top),
 .home .modeSelect {
   position: static;
   transform: none;
-  background: white;
+  background: var(--surface);
   padding: 0;
   display: flex;
   width: 100%;
@@ -307,7 +307,7 @@ dialog:has(> .drawer),
     code,
     button
   ) {
-  background: white;
+  background: var(--surface);
 }
 .drawer del {
   background: #fbd3c2;
@@ -367,7 +367,7 @@ dialog:has(> .drawer),
     .status,
     .empty
   ) {
-  background: var(--white);
+  background: var(--surface);
   color: var(--ink);
   border-color: var(--rule);
   border-radius: 0;

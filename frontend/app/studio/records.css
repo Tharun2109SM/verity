@@ -2,7 +2,7 @@
 .st-sheet,
 .st-predictions {
   padding: clamp(16px, 1.75vw, 32px);
-  background: white;
+  background: var(--surface);
   overflow-wrap: anywhere;
 }
 .st-trace {
@@ -22,7 +22,7 @@
   align-items: center;
   justify-content: center;
   min-height: 44px;
-  background: white;
+  background: var(--surface);
   padding: 8px 14px;
   font-size: 15px;
   text-transform: capitalize;
@@ -122,7 +122,7 @@
 .st-fold-content {
   display: grid;
   gap: 10px;
-  background: white;
+  background: var(--surface);
   padding: 16px;
   margin-bottom: 12px;
 }
@@ -136,7 +136,7 @@
   gap: 1px;
 }
 .st-pipes button {
-  background: white;
+  background: var(--surface);
   padding: 20px;
   display: grid;
   gap: 10px;
@@ -191,7 +191,7 @@
 .st-over {
   width: 100%;
   overflow: auto;
-  background: white;
+  background: var(--surface);
 }
 .st-over table,
 .st-ledger table {
@@ -209,7 +209,7 @@
   text-transform: none;
   padding: 10px 14px;
   border-bottom: 1px solid var(--rule);
-  background: white;
+  background: var(--surface);
   text-align: right;
   white-space: nowrap;
   color: var(--ink);
@@ -234,7 +234,7 @@
 .st-matrix thead th,
 .st-ledger thead th {
   background: var(--ink);
-  color: white;
+  color: var(--inverse);
   padding-block: 15px;
 }
 .st-matrix th button {
@@ -263,7 +263,7 @@
   margin-top: 26px;
 }
 .st-field {
-  background: white;
+  background: var(--surface);
   padding: 11px 14px;
   border: 1px solid var(--muted);
   min-height: 46px;
@@ -322,7 +322,7 @@
 }
 .st-plot {
   padding: 14px;
-  background: white;
+  background: var(--surface);
 }
 @media (max-width: 1070px) {
   .st-reading {
@@ -379,7 +379,7 @@
   .st-ledger tbody tr {
     border-top: 1px solid var(--rule);
     padding: 10px;
-    background: white;
+    background: var(--surface);
   }
   .st-ledger tbody :is(th, td) {
     border: none;
