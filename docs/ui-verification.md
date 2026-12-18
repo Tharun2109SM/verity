@@ -2,10 +2,12 @@
 
 ## Start locally
 
+For a new public clone, follow the [NASA quick start](../README.md#run-locally). The ICC verification below uses a prepared machine with access to the signed collection and the saved study.
+
 On the prepared Mac, open [Ask](http://127.0.0.1:3063/). The local preview uses port 3063 for Next.js and 8063 for Python. If the preview is stopped, run the following commands in Terminal. Stop an existing preview before rebuilding it.
 
 ```sh
-cd /Users/tharun.s.m/Desktop/verity
+# Run from the repository root
 make build
 make v3-preview
 ```

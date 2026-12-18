@@ -27,7 +27,7 @@ From 18:11:57 to 18:25:36 UTC on 17 December 2026 the worker saved 30 distinct q
 
 ### Private evidence and reproducibility
 
-The [reviewed table](../results/v3/af8c9778c3d3d9bce0ed619304c4025b70d9843cee3e3a1a366fa64d8ade28b4/review-aad85b3a90d846c5/report.md), CSV and detailed JSON are in the same private results directory. Its parent contains the original automatic grades, cost estimates, page audit, coverage, probes, gate replays and [receipt reconciliation](../results/v3/af8c9778c3d3d9bce0ed619304c4025b70d9843cee3e3a1a366fa64d8ade28b4/receipts.json). These links resolve on the prepared machine. The detailed JSON and private review file contain evaluator material and must remain out of Git and release bundles.
+The [public Evaluation view](https://verityrag.vercel.app/evaluation) shows the reviewed results and citations. The operator keeps the original automatic grades, reviewed table, CSV, cost estimates, page audit, coverage, probes, gate replays and receipt reconciliation under `results/v3/<experiment>/`. The detailed JSON and private review file contain evaluator material and must remain out of Git and release bundles.
 
 The canonical digest of the 150 authenticated predictions is `c4a59dca8d5e0291522f5e81a094c10c5599f75582b71369ddd8885ddced1adb`. The reviewed report SHA-256 is `af02b5e14c52a0dd2d38db7101e1de878012f946dc611100b7ec319ac2002444`. Independent checks reconciled the original records, question and group totals, six paired comparisons, all 14 metric columns, file formats and both report projections.
 

@@ -24,7 +24,7 @@ The proof links resolve in this private checkout. Browser captures, reports, sou
 | Cold start, refresh, distinct questions, exports and historical isolation | PASS | [Browser log](../results/jury/3dcedec57b70cf774aea19b381725e01fe35f7b51e689c1773757aa6dad99d5e/checks/final-browser.log), [mobile](../results/jury/3dcedec57b70cf774aea19b381725e01fe35f7b51e689c1773757aa6dad99d5e/checks/after-mobile.png) and [165 unchanged files](../results/jury/3dcedec57b70cf774aea19b381725e01fe35f7b51e689c1773757aa6dad99d5e/checks/preserved.log). The full public report stayed identical after manual questions and refresh. The ledger was tracked separately because the authorized calls added receipts. |
 | Custom Dataset, replay and legacy access | PASS | [Dual uploads and diff](../results/jury/3dcedec57b70cf774aea19b381725e01fe35f7b51e689c1773757aa6dad99d5e/checks/secondary.log), [club example](../results/jury/3dcedec57b70cf774aea19b381725e01fe35f7b51e689c1773757aa6dad99d5e/checks/club.png), [gate replay](../results/jury/3dcedec57b70cf774aea19b381725e01fe35f7b51e689c1773757aa6dad99d5e/checks/replay.png), [legacy Chrome](../results/jury/3dcedec57b70cf774aea19b381725e01fe35f7b51e689c1773757aa6dad99d5e/checks/legacy.log). The two malformed-PDF 400s and the stubbed legacy provider 503 were intentional failure tests. |
 | Bonus suspicious-source explanation | PASS | [A exclusion](../results/jury/3dcedec57b70cf774aea19b381725e01fe35f7b51e689c1773757aa6dad99d5e/checks/after-source.png) and [B disagreement](../results/jury/3dcedec57b70cf774aea19b381725e01fe35f7b51e689c1773757aa6dad99d5e/checks/after-conflict.png). Each shows the action and inspectable passage pair. Neither proves malicious intent. |
-| Optional NASA Cupola comparison | UNVERIFIED | Neither specified NASA PDF was available. The custom smoke test used the existing club fixtures. |
+| Optional NASA Cupola comparison | VERIFIED LOCALLY | A subsequent check used the [recreated public PDF pair](../examples/nasa-iss/) in a clean build. [Clean and Protected retrieved two people and Poisoned retrieved four](images/cupola.png). Conflict refusal alone missed this wording. The sample is separate from the ICC evaluation. |
 
 ## Measured outcomes and limits
 
@@ -43,7 +43,7 @@ The current search changed selected evidence on Q06 in all five modes compared w
 On this prepared checkout, leave the current preview running or restart with `make v3-preview`. To rebuild, stop that preview with Ctrl-C before running `make build`, then restart it. Open a second terminal at the repository root for the remaining checks.
 
 ```sh
-cd /Users/tharun.s.m/Desktop/verity
+# Run from the repository root
 make history v3-verify
 make jury-verify
 .runtime/bin/ruff check backend scripts tests

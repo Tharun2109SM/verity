@@ -22,6 +22,8 @@ node_modules/
 *.tsbuildinfo
 *.pem
 *.zip
+!/examples/nasa-iss/VERITY-NASA-ISS-Dataset.zip
+/output/
 data/ocr/
 data/quality/
 VERITY_evaluator_key*.json
