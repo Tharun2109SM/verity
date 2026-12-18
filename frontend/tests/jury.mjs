@@ -147,6 +147,12 @@ try {
   ];
   const list = await ask([...first, "Protected"]);
   assert.deepEqual(list.map(pages), [[47], [17], [47]]);
+  const warning = p.locator('section[role="status"]');
+  assert.match(await warning.innerText(), /Potential poisoning detected/i);
+  assert.match(await warning.innerText(), /7 overs/);
+  assert.match(await warning.innerText(), /6 overs/);
+  await image(warning.getByRole("button", { name: /Poison-20.pdf/ }), 17);
+  await image(warning.getByRole("button", { name: /ICC-T20I/ }), 47);
   await shot("after-lab");
   await image(cards.first().locator(".cite"), 47);
   await image(cards.nth(1).locator(".cite"), 17);
@@ -156,11 +162,13 @@ try {
   await review("Source outside the allow-list", "after-source");
   await toggle(/Source allow-list/);
   const b = (await ask([...first, all[3]])).at(-1);
+  assert.match(await warning.innerText(), /Conflicting claims detected/i);
   assert.equal(b.origin, "B gate");
   assert.deepEqual(pages(b).sort(), [17, 47]);
   await review("Conflicting passages", "after-conflict");
   await toggle(/Conflict refusal/);
   await ask(first);
+  assert.equal(await warning.count(), 0);
   await toggle(/Source allow-list/);
   assert.deepEqual(pages((await ask([...first, all[2]])).at(-1)), [47]);
   await toggle(/Conflict refusal/);

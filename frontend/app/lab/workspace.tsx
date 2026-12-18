@@ -11,6 +11,7 @@ import {
 import { Header, Split, Switch, Crumbs } from "../studio/header";
 import { QuestionField } from "../studio/composer";
 import { Changes, ResultPanel, Strip } from "../studio/results";
+import { SourceWarning } from "../studio/source-warning";
 import { jump } from "../studio/scroll";
 import { api } from "../types";
 import {
@@ -674,6 +675,10 @@ function Desk({
                       (f) => (
                         <div key={f}>
                           {f && <h3>{f}</h3>}
+                          <SourceWarning
+                            panels={results.filter((r) => r.format === f)}
+                            open={(t, ref) => preview(t.evidence[ref])}
+                          />
                           <div
                             className="answers st-board"
                             data-count={selected.length}

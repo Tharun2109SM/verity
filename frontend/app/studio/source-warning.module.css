@@ -1,0 +1,61 @@
+.warning {
+  margin: 16px 0;
+  padding: clamp(14px, 1.4vw, 22px);
+  border: 1px solid var(--rule);
+  border-left: 4px solid var(--poisoned);
+  background: color-mix(in srgb, var(--poisoned) 7%, var(--surface));
+  color: var(--ink);
+  font: 15px/1.45 var(--sans);
+  overflow-wrap: anywhere;
+}
+.warning h3 {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  margin: 0;
+  font: 650 19px/1.25 var(--sans);
+  letter-spacing: -0.025em;
+}
+.warning svg {
+  flex: none;
+}
+.warning h3 svg {
+  color: var(--poisoned);
+}
+.warning p {
+  margin: 6px 0 14px;
+  color: var(--muted);
+}
+.sources {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 310px), 1fr));
+  gap: 12px 24px;
+}
+.sources > div {
+  display: grid;
+  align-content: start;
+  gap: 5px;
+  border-top: 1px solid var(--rule);
+  padding-top: 10px;
+  min-width: 0;
+}
+.sources strong {
+  font: 600 12px/1.4 var(--mono);
+  text-transform: uppercase;
+}
+.sources button {
+  width: fit-content;
+  max-width: 100%;
+  text-align: left;
+  color: inherit;
+  font: 600 15px/1.45 var(--sans);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  cursor: pointer;
+}
+.sources button:hover {
+  color: var(--green);
+}
+.sources q {
+  white-space: pre-line;
+}

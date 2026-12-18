@@ -43,7 +43,7 @@ export type Trace = {
   ms: number;
   retrievalMs?: number;
   checks: { refs: string[]; relation: string; values: string[] }[];
-  audit: { reason: string; rank: number; passage: Entry }[];
+  audit: { id: string; reason: string; rank: number; passage: Entry }[];
 };
 export type Call = <T = unknown>(
   op: string,

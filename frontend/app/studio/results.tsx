@@ -14,6 +14,7 @@ import {
 } from "./data";
 import { useDesk } from "./ui";
 import { Controls, Crumbs, Split } from "./header";
+import { SourceWarning } from "../studio/source-warning";
 import { jump } from "./scroll";
 // Do not turn identifiers like T20I or QPNM2 into measured changes.
 const numericValue = /(?<![\p{L}\d.])(\d+(?:[.,]\d+)*%?)(?![\p{L}\d]|\.\d)/gu;
@@ -417,6 +418,10 @@ export function Board() {
             Three-way view.
           </p>
         )}
+        <SourceWarning
+          panels={d.visible}
+          open={(t, ref) => d.preview(ctx, t.evidence[ref], t)}
+        />
         <div className="st-board" data-count={d.visible.length}>
           {d.visible.map((t) => (
             <ModePanel key={t.run} t={t} />
